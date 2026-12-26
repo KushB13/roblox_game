@@ -14,9 +14,14 @@ local function costOf(p, id: string): number
 	return if missing <= 0.001 then 0 else math.ceil((Config.Repair.MinCostPerPart + Parts.byId[id].price * Config.Repair.CostFactor) * missing)
 end
 
-return function(page: Frame, _ctx)
-	local _, show = Preview.new({ Size = UDim2.new(0.38, -8, 1, 0), Parent = page })
-	local right = Kit.make("Frame", { BackgroundTransparency = 1, Position = UDim2.new(0.38, 8, 0, 0), Size = UDim2.new(0.62, -8, 1, 0), Parent = page })
+return function(page: Frame, ctx)
+	local beside = ctx.side ~= nil
+	local show = function(_build) end
+	if not beside then
+		local _
+		_, show = Preview.new({ Size = UDim2.new(0.38, -8, 1, 0), Parent = page })
+	end
+	local right = Kit.make("Frame", { BackgroundTransparency = 1, Position = if beside then UDim2.new() else UDim2.new(0.38, 8, 0, 0), Size = if beside then UDim2.fromScale(1, 1) else UDim2.new(0.62, -8, 1, 0), Parent = page })
 	local list = Kit.scroller({ Size = UDim2.new(1, 0, 1, -112), Parent = right }, Kit.list(8))
 	local bottom = Kit.make("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 104), Parent = right })
 	Kit.label(`Worn parts lose up to {Config.Repair.MaxPenalty * 100}% strength but never stop working. Badly worn parts can be patched for free.`, 14, C.muted, { Size = UDim2.new(1, 0, 0, 40), Parent = bottom })

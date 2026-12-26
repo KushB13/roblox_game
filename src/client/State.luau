@@ -4,7 +4,7 @@ local Net = require(ReplicatedStorage.Shared.Net)
 
 local State = {
 	profile = nil :: any,
-	inBattle = false,
+	mode = "avatar", -- "avatar", "robot" (driving in the hub) or "battle"
 	battle = nil :: any,
 	queued = false,
 }

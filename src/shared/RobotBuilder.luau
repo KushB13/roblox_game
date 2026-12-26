@@ -12,14 +12,23 @@ local Parts = require(script.Parent.Parts)
 local Compounds = require(script.Parent.Compounds)
 local Elements = require(script.Parent.Elements)
 local PartVisuals = require(script.Parent.PartVisuals)
+local Shapes = require(script.Parent.Shapes)
 
 local RobotBuilder = {}
 
 RobotBuilder.RootSize = Vector3.new(3.4, 3.2, 2.4)
 RobotBuilder.HipHeight = 2.9
+RobotBuilder.FootOffset = 4.5 -- root centre to the floor, at scale 1
 RobotBuilder.EyeHeight = 2.75 -- above the root, in line with every head's lens
 
+-- Joints named in PARENT hang from another joint; the rest hang from the root.
+local PARENT = { ElbowR = "ArmR", ElbowL = "ArmL", KneeR = "LegR", KneeL = "LegL" }
+RobotBuilder.JointOrder = { "Torso", "HeadJoint", "ArmR", "ArmL", "LegR", "LegL", "ElbowR", "ElbowL", "KneeR", "KneeL" }
 local JOINTS = {
+	ElbowR = CFrame.new(0.35, -1.45, 0),
+	ElbowL = CFrame.new(-0.35, -1.45, 0),
+	KneeR = CFrame.new(0, -1.45, 0),
+	KneeL = CFrame.new(0, -1.45, 0),
 	Torso = CFrame.new(0, 0, 0),
 	HeadJoint = CFrame.new(0, 1.8, 0),
 	ArmR = CFrame.new(2.05, 0.95, 0),
@@ -31,28 +40,25 @@ RobotBuilder.Joints = JOINTS
 
 local RUST = Color3.fromRGB(112, 62, 34)
 local HAND = CFrame.new(0.35, -2.9, 0)
+local BEND = -1.5 -- arm and leg shapes centred below this follow the elbow or knee
+local GLIDERS = { TreadBase = true, HoverSkids = true } -- legs that roll or float instead of stepping
+
+local MATERIALS = {
+	P = Enum.Material.SmoothPlastic, L = Enum.Material.SmoothPlastic, Q = Enum.Material.SmoothPlastic, S = Enum.Material.SmoothPlastic, Y = Enum.Material.SmoothPlastic,
+	G = Enum.Material.Neon, N = Enum.Material.Neon, D = Enum.Material.Metal, A = Enum.Material.Metal, K = Enum.Material.Rubber, W = Enum.Material.Glass,
+}
+local SHINE = { P = 0.07, L = 0.07, Q = 0.05, S = 0.07, Y = 0.05, A = 0.16, D = 0.04 }
 
 local function rgb(t): Color3
 	return Color3.fromRGB(t[1], t[2], t[3])
 end
 RobotBuilder.rgb = rgb
 
-local function makeShape(shape: string): BasePart
-	if shape == "W" then
-		return Instance.new("WedgePart")
-	end
-	local part = Instance.new("Part")
-	part.Shape = if shape == "C" then Enum.PartType.Cylinder elseif shape == "S" then Enum.PartType.Ball else Enum.PartType.Block
-	return part
-end
-
 local function quiet(part: BasePart)
 	part.CanCollide = false
 	part.CanTouch = false
 	part.CanQuery = false
 	part.Massless = true
-	part.TopSurface = Enum.SurfaceType.Smooth
-	part.BottomSurface = Enum.SurfaceType.Smooth
 end
 
 local function weld(a: BasePart, b: BasePart)
@@ -61,25 +67,30 @@ local function weld(a: BasePart, b: BasePart)
 	w.Parent = b
 end
 
-local function addShapes(model: Model, joint: BasePart, slot: string, rows, base: CFrame, mirror: boolean, palette)
+-- `lower` is the elbow or knee joint, if this slot has one.
+local function addShapes(model: Model, joint: BasePart, slot: string, rows, base: CFrame, mirror: boolean, palette, scale: number, lower: BasePart?)
 	for index, row in rows do
 		local side = if mirror then -1 else 1
-		local part = makeShape(row[1])
+		local part = Shapes.new(row[1], Vector3.new(row[3], row[4], row[5]) * scale)
 		quiet(part)
 		part.Name = slot
-		part.Size = Vector3.new(row[3], row[4], row[5])
 		part.Color = palette[row[2]]
-		part.Material = if row[2] == "G" then Enum.Material.Neon elseif row[2] == "A" then Enum.Material.SmoothPlastic else Enum.Material.Metal
+		part.Material = MATERIALS[row[2]]
+		part.Reflectance = SHINE[row[2]] or 0
+		part.Transparency = if row[2] == "W" then 0.45 else 0
+		-- Tiny trims would add shadow cost without a visible shadow.
+		part.CastShadow = row[2] ~= "G" and row[2] ~= "N" and math.max(row[3], row[4], row[5]) > 0.7
 		part.CFrame = joint.CFrame
 			* base
-			* CFrame.new(row[6] * side, row[7], row[8])
+			* CFrame.new(row[6] * side * scale, row[7] * scale, row[8] * scale)
 			* CFrame.Angles(math.rad(row[9] or 0), math.rad((row[10] or 0) * side), math.rad((row[11] or 0) * side))
 		part:SetAttribute("Slot", slot)
 		part:SetAttribute("Role", row[2])
+		part:SetAttribute("Shape", row[1])
 		part:SetAttribute("BaseColor", part.Color)
 		part:SetAttribute("Main", index == 1)
 		part.Parent = model
-		weld(joint, part)
+		weld(if lower and row[7] < BEND then lower else joint, part)
 	end
 end
 
@@ -88,6 +99,7 @@ end
 -- Repaints one slot for its condition: rust, corroded plating, scratches, then sparks and smoke.
 function RobotBuilder.applyCondition(model: Model, slot: string, condition: number)
 	local worn = 1 - math.clamp(condition, 0, 100) / 100
+	local scale = model:GetAttribute("Scale") or 1
 	for _, part in model:GetChildren() do
 		if part:GetAttribute("WearOf") == slot then
 			part:Destroy()
@@ -99,12 +111,15 @@ function RobotBuilder.applyCondition(model: Model, slot: string, condition: numb
 		end
 		local role = part:GetAttribute("Role")
 		local color = part:GetAttribute("BaseColor")
-		if role == "G" then
+		if role == "N" or role == "W" or role == "K" then
+			continue
+		elseif role == "G" then
 			-- Damaged systems lose their glow.
 			part.Color = color:Lerp(Color3.new(0.12, 0.12, 0.14), worn * 0.6)
 		else
 			part.Color = color:Lerp(RUST, worn * 0.7)
-			part.Material = if condition < 45 then Enum.Material.CorrodedMetal elseif role == "A" then Enum.Material.SmoothPlastic else Enum.Material.Metal
+			part.Material = if condition < 45 then Enum.Material.CorrodedMetal else MATERIALS[role]
+			part.Reflectance = if condition < 70 then 0 else SHINE[role] or 0
 		end
 		if part:GetAttribute("Main") then
 			for _, child in part:GetChildren() do
@@ -120,8 +135,8 @@ function RobotBuilder.applyCondition(model: Model, slot: string, condition: numb
 				quiet(scratch)
 				scratch.Name = "Scratch"
 				scratch:SetAttribute("WearOf", slot)
-				local length = rng:NextNumber(0.3, 0.7) * math.min(part.Size.X, part.Size.Y) * (if part:IsA("Part") and part.Shape ~= Enum.PartType.Block then 0.5 else 1)
-				scratch.Size = Vector3.new(0.06, length, 0.06)
+				local length = rng:NextNumber(0.3, 0.7) * math.min(part.Size.X, part.Size.Y) * (if part:GetAttribute("Shape") ~= "B" then 0.45 else 1)
+				scratch.Size = Vector3.new(0.06 * scale, length, 0.06 * scale)
 				scratch.Color = Color3.fromRGB(205, 200, 192)
 				scratch.Material = Enum.Material.Metal
 				local half = part.Size / 2
@@ -129,10 +144,10 @@ function RobotBuilder.applyCondition(model: Model, slot: string, condition: numb
 					then Vector3.new(rng:NextNumber(-0.7, 0.7) * half.X, rng:NextNumber(-0.6, 0.6) * half.Y, -half.Z)
 					else Vector3.new(half.X * (if rng:NextNumber() < 0.5 then -1 else 1), rng:NextNumber(-0.6, 0.6) * half.Y, rng:NextNumber(-0.6, 0.6) * half.Z)
 				-- Pull the mark onto the surface of round parts, or it would float beside them.
-				local shape = if part:IsA("Part") then part.Shape else Enum.PartType.Block
-				if shape == Enum.PartType.Ball then
+				local shape = part:GetAttribute("Shape")
+				if shape == "S" or shape == "O" then
 					at = at.Unit * math.min(half.X, half.Y, half.Z)
-				elseif shape == Enum.PartType.Cylinder then
+				elseif shape == "C" or shape == "R" or shape == "H" then
 					local around = Vector3.new(0, at.Y, at.Z)
 					around = if around.Magnitude > 0.01 then around.Unit else Vector3.zAxis
 					at = Vector3.new(math.clamp(at.X, -half.X, half.X), 0, 0) + around * math.min(half.Y, half.Z)
@@ -146,9 +161,9 @@ function RobotBuilder.applyCondition(model: Model, slot: string, condition: numb
 				sparks.Name = "Sparks"
 				sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 				sparks.Color = ColorSequence.new(Color3.fromRGB(255, 220, 130), Color3.fromRGB(255, 120, 40))
-				sparks.Size = NumberSequence.new(0.22, 0)
+				sparks.Size = NumberSequence.new(0.22 * scale, 0)
 				sparks.Lifetime = NumberRange.new(0.25, 0.6)
-				sparks.Speed = NumberRange.new(5, 11)
+				sparks.Speed = NumberRange.new(5 * scale, 11 * scale)
 				sparks.SpreadAngle = Vector2.new(180, 180)
 				sparks.Acceleration = Vector3.new(0, -35, 0)
 				sparks.LightEmission = 1
@@ -160,7 +175,7 @@ function RobotBuilder.applyCondition(model: Model, slot: string, condition: numb
 				smoke.Name = "Smoke"
 				smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
 				smoke.Color = ColorSequence.new(Color3.fromRGB(70, 70, 74))
-				smoke.Size = NumberSequence.new(0.6, 2)
+				smoke.Size = NumberSequence.new(0.6 * scale, 2 * scale)
 				smoke.Transparency = NumberSequence.new(0.55, 1)
 				smoke.Lifetime = NumberRange.new(0.8, 1.4)
 				smoke.Speed = NumberRange.new(2, 4)
@@ -185,6 +200,7 @@ end
 function RobotBuilder.dress(model: Model, build)
 	clearVisuals(model)
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
+	local scale = model:GetAttribute("Scale") or 1
 	for _, child in root:GetChildren() do
 		if child:IsA("Motor6D") or child:IsA("PointLight") then
 			child:Destroy()
@@ -192,46 +208,57 @@ function RobotBuilder.dress(model: Model, build)
 	end
 
 	local joints = {}
-	for name, offset in JOINTS do
+	for _, name in RobotBuilder.JointOrder do
+		local offset = JOINTS[name]
+		local anchor = if PARENT[name] then joints[PARENT[name]] else root
+		offset = CFrame.new(offset.Position * scale)
 		local joint = Instance.new("Part")
 		quiet(joint)
 		joint.Name = name
 		joint.Size = Vector3.new(0.4, 0.4, 0.4)
 		joint.Transparency = 1
-		joint.CFrame = root.CFrame * offset
+		joint.CFrame = anchor.CFrame * offset
 		joint.Parent = model
 		local motor = Instance.new("Motor6D")
 		motor.Name = name .. "Motor"
-		motor.Part0, motor.Part1 = root, joint
+		motor.Part0, motor.Part1 = anchor, joint
 		motor.C0 = offset
 		motor.Parent = root
 		joints[name] = joint
 	end
+	model:SetAttribute("Glides", GLIDERS[build.equipped.Legs] == true)
 
 	local glow = rgb(Config.Glows[build.paint.glow].color)
 	local palette = {
 		P = rgb(Config.Paints[build.paint.primary].color),
 		S = rgb(Config.Paints[build.paint.secondary].color),
 		G = glow,
-		D = Color3.fromRGB(48, 50, 56),
-		A = Color3.fromRGB(206, 208, 212),
+		D = Color3.fromRGB(58, 62, 72),
+		A = Color3.fromRGB(204, 210, 220),
+		K = Color3.fromRGB(34, 36, 42),
+		W = glow:Lerp(Color3.new(1, 1, 1), 0.6),
+		Y = Color3.fromRGB(255, 190, 44),
+		N = Color3.new(1, 1, 1),
 	}
+	palette.L = palette.P:Lerp(Color3.new(1, 1, 1), 0.3)
+	palette.Q = palette.P:Lerp(Color3.new(0, 0, 0), 0.32)
 	local none = CFrame.new()
 	for _, slot in Config.Slots do
 		local id = build.equipped[slot] or Parts.starters[slot]
 		local rows = PartVisuals[id]
 		if slot == "Head" then
-			addShapes(model, joints.HeadJoint, slot, rows, none, false, palette)
+			addShapes(model, joints.HeadJoint, slot, rows, none, false, palette, scale)
 		elseif slot == "Arms" then
-			addShapes(model, joints.ArmR, slot, rows, none, false, palette)
-			addShapes(model, joints.ArmL, slot, rows, none, true, palette)
+			addShapes(model, joints.ArmR, slot, rows, none, false, palette, scale, joints.ElbowR)
+			addShapes(model, joints.ArmL, slot, rows, none, true, palette, scale, joints.ElbowL)
 		elseif slot == "Legs" then
-			addShapes(model, joints.LegR, slot, rows, none, false, palette)
-			addShapes(model, joints.LegL, slot, rows, none, true, palette)
+			addShapes(model, joints.LegR, slot, rows, none, false, palette, scale, joints.KneeR)
+			addShapes(model, joints.LegL, slot, rows, none, true, palette, scale, joints.KneeL)
 		elseif slot == "Weapon" then
-			addShapes(model, joints.ArmR, slot, rows, HAND, false, palette)
+			local grip = CFrame.new((HAND.Position - JOINTS.ElbowR.Position) * scale)
+			addShapes(model, joints.ElbowR, slot, rows, grip, false, palette, scale)
 		else
-			addShapes(model, joints.Torso, slot, rows, none, false, palette)
+			addShapes(model, joints.Torso, slot, rows, none, false, palette, scale)
 		end
 
 		local owned = build.parts[id]
@@ -246,10 +273,10 @@ function RobotBuilder.dress(model: Model, build)
 							quiet(rivet)
 							rivet.Name = "LevelPip"
 							rivet.Shape = Enum.PartType.Ball
-							rivet.Size = Vector3.new(0.2, 0.2, 0.2)
+							rivet.Size = Vector3.new(0.2, 0.2, 0.2) * scale
 							rivet.Material = Enum.Material.Neon
 							rivet.Color = glow
-							rivet.CFrame = main.CFrame * CFrame.new((pip - (owned.level + 1) / 2) * 0.28, main.Size.Y * 0.36, -main.Size.Z / 2)
+							rivet.CFrame = main.CFrame * CFrame.new((pip - (owned.level + 1) / 2) * 0.28 * scale, main.Size.Y * 0.36, -main.Size.Z / 2)
 							rivet.Parent = model
 							weld(main, rivet)
 						end
@@ -263,14 +290,19 @@ function RobotBuilder.dress(model: Model, build)
 	for slot, id in build.loadout or {} do
 		local compound = Compounds.byId[id]
 		if compound then
-			local can = Instance.new("Part")
+			local cap = Shapes.new("H", Vector3.new(1.25, 0.72, 0.72) * scale)
+			quiet(cap)
+			cap.Name = "CanisterCage"
+			cap.Color, cap.Material = palette.D, Enum.Material.Metal
+			cap.CFrame = joints.Torso.CFrame * CFrame.new((slot - 2) * 0.85 * scale, -0.95 * scale, 1.7 * scale) * CFrame.Angles(0, 0, math.pi / 2)
+			cap.Parent = model
+			weld(joints.Torso, cap)
+			local can = Shapes.new("C", Vector3.new(0.8, 0.78, 0.78) * scale)
 			quiet(can)
 			can.Name = "Canister"
-			can.Shape = Enum.PartType.Cylinder
-			can.Size = Vector3.new(1, 0.5, 0.5)
 			can.Material = Enum.Material.Neon
 			can.Color = rgb(Elements.byName[compound.recipe[1]].color):Lerp(rgb(Elements.byName[compound.recipe[2]].color), 0.5)
-			can.CFrame = joints.Torso.CFrame * CFrame.new((slot - 2) * 0.8, -1, 1.7) * CFrame.Angles(0, 0, math.pi / 2)
+			can.CFrame = joints.Torso.CFrame * CFrame.new((slot - 2) * 0.85 * scale, -0.95 * scale, 1.7 * scale) * CFrame.Angles(0, 0, math.pi / 2)
 			can.Parent = model
 			weld(joints.Torso, can)
 		end
@@ -283,17 +315,19 @@ function RobotBuilder.dress(model: Model, build)
 	end
 	local light = Instance.new("PointLight")
 	light.Color = glow
-	light.Range = 7 + total * 0.12
+	light.Range = (7 + total * 0.12) * scale
 	light.Brightness = 0.6 + total * 0.02
 	light.Parent = root
 end
 
-function RobotBuilder.create(build, name: string): Model
+function RobotBuilder.create(build, name: string, scale: number?): Model
+	local size = scale or 1
 	local model = Instance.new("Model")
+	model:SetAttribute("Scale", size)
 	model.Name = name
 	local root = Instance.new("Part")
 	root.Name = "HumanoidRootPart"
-	root.Size = RobotBuilder.RootSize
+	root.Size = RobotBuilder.RootSize * size
 	root.Transparency = 1
 	root.CanCollide = true
 	root.TopSurface = Enum.SurfaceType.Smooth
@@ -307,9 +341,9 @@ function RobotBuilder.create(build, name: string): Model
 	humanoid.AutomaticScalingEnabled = false
 	humanoid.RequiresNeck = false
 	humanoid.BreakJointsOnDeath = false
-	humanoid.HipHeight = RobotBuilder.HipHeight
+	humanoid.HipHeight = RobotBuilder.HipHeight * size
 	humanoid.UseJumpPower = true
-	humanoid.JumpPower = 46
+	humanoid.JumpPower = 46 * math.sqrt(size)
 	humanoid.MaxSlopeAngle = 60
 	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None

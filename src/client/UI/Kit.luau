@@ -8,20 +8,22 @@ local Kit = {}
 
 local rgb = Color3.fromRGB
 Kit.color = {
-	ink = rgb(14, 16, 21),
-	panel = rgb(24, 27, 35),
-	raised = rgb(35, 39, 50),
-	line = rgb(62, 68, 84),
-	text = rgb(236, 239, 244),
-	muted = rgb(156, 164, 180),
-	forge = rgb(255, 128, 44),
-	good = rgb(112, 222, 136),
-	bad = rgb(255, 92, 92),
-	energy = rgb(84, 214, 255),
+	ink = rgb(24, 32, 64),
+	window = rgb(58, 104, 214),
+	panel = rgb(38, 72, 162),
+	raised = rgb(74, 126, 240),
+	line = rgb(104, 152, 250),
+	text = rgb(255, 255, 255),
+	muted = rgb(198, 216, 255),
+	forge = rgb(255, 162, 38),
+	gold = rgb(255, 214, 74),
+	good = rgb(126, 240, 116),
+	bad = rgb(255, 128, 120),
+	energy = rgb(116, 232, 255),
 }
-Kit.heading = Enum.Font.Michroma
+Kit.heading = Enum.Font.FredokaOne
 Kit.body = Enum.Font.GothamMedium
-Kit.bold = Enum.Font.GothamBold
+Kit.bold = Enum.Font.FredokaOne
 
 function Kit.rarity(name: string): Color3
 	local c = Config.RarityColors[name]
@@ -75,7 +77,7 @@ function Kit.grid(width: number, height: number, gap: number)
 end
 
 -- opts: size, font, text, color, align ("left"/"center"/"right"), wrap, and any TextLabel property in `props`
-function Kit.label(text: string, textSize: number, tint: Color3?, props): TextLabel
+function Kit.label(text: string, textSize: number, tint: Color3?, props, outlined: boolean?): TextLabel
 	local label = make("TextLabel", {
 		BackgroundTransparency = 1,
 		Font = Kit.body,
@@ -89,11 +91,24 @@ function Kit.label(text: string, textSize: number, tint: Color3?, props): TextLa
 	for key, value in props or {} do
 		label[key] = value
 	end
+	if outlined then
+		Kit.outline().Parent = label
+	end
 	return label
 end
 
+-- Text outline, for anything that sits on a bright or busy background.
+function Kit.outline(thickness: number?)
+	return make("UIStroke", { Name = "Outline", Color = Kit.color.ink, Thickness = thickness or 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual })
+end
+
+-- Soft top-to-bottom shading that makes flat colours look moulded.
+local function shading()
+	return make("UIGradient", { Rotation = 90, Color = ColorSequence.new(rgb(255, 255, 255), rgb(206, 212, 232)) })
+end
+
 function Kit.panel(props, children): Frame
-	local frame = make("Frame", { BackgroundColor3 = Kit.color.panel }, { Kit.corner(8) })
+	local frame = make("Frame", { BackgroundColor3 = Kit.color.panel }, { Kit.corner(14) })
 	for _, child in children or {} do
 		child.Parent = frame
 	end
@@ -103,11 +118,20 @@ function Kit.panel(props, children): Frame
 	return frame
 end
 
+-- The big framed box that menus live in.
+function Kit.window(props): Frame
+	local frame = make("Frame", { Active = true, BackgroundColor3 = Kit.color.window }, { Kit.corner(24), Kit.stroke(Kit.color.ink, 5), Kit.pad(20), shading() })
+	for key, value in props do
+		(frame :: any)[key] = value
+	end
+	return frame
+end
+
 function Kit.scroller(props, layout: Instance): ScrollingFrame
 	local frame = make("ScrollingFrame", {
 		BackgroundTransparency = 1,
-		ScrollBarThickness = 6,
-		ScrollBarImageColor3 = Kit.color.line,
+		ScrollBarThickness = 8,
+		ScrollBarImageColor3 = Kit.color.text,
 		CanvasSize = UDim2.new(),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		ScrollingDirection = Enum.ScrollingDirection.Y,
@@ -118,26 +142,32 @@ function Kit.scroller(props, layout: Instance): ScrollingFrame
 	return frame
 end
 
--- style: "primary", "plain", "danger" or "off"
+local FILLS = { primary = rgb(74, 200, 72), blue = rgb(48, 164, 255), plain = rgb(74, 126, 240), danger = rgb(240, 78, 72), off = rgb(116, 128, 160) }
+
+-- style: "primary", "blue", "plain", "danger" or "off"
 function Kit.button(text: string, style: string, props, onClick): TextButton
-	local c = Kit.color
-	local fill = if style == "primary" then c.forge elseif style == "danger" then rgb(120, 42, 46) else c.raised
+	local squash = make("UIScale", {})
 	local button = make("TextButton", {
 		AutoButtonColor = style ~= "off",
-		BackgroundColor3 = fill,
+		BackgroundColor3 = FILLS[style],
 		Font = Kit.bold,
 		Text = text,
-		TextSize = 16,
+		TextSize = 17,
 		TextWrapped = true,
-		TextColor3 = if style == "primary" then c.ink elseif style == "off" then c.muted else c.text,
+		TextColor3 = if style == "off" then rgb(214, 220, 236) else Kit.color.text,
 		Size = UDim2.fromOffset(150, 44),
-	}, { Kit.corner(6) })
-	if style == "plain" then
-		Kit.stroke(c.line).Parent = button
-	end
+	}, { Kit.stroke(Kit.color.ink, 3), Kit.corner(12), Kit.outline(1.6), shading(), squash })
 	for key, value in props or {} do
 		(button :: any)[key] = value
 	end
+	button.MouseButton1Down:Connect(function()
+		Kit.tween(squash, 0.06, { Scale = 0.94 })
+	end)
+	local function release()
+		Kit.tween(squash, 0.12, { Scale = 1 })
+	end
+	button.MouseButton1Up:Connect(release)
+	button.MouseLeave:Connect(release)
 	button.Activated:Connect(function()
 		Sounds.play(if style == "off" then "bad" else "click")
 		if onClick then
@@ -149,9 +179,10 @@ end
 
 -- Progress bar. Returns the frame and a setter: set(fraction, text?)
 function Kit.bar(tint: Color3, props)
-	local fill = make("Frame", { BackgroundColor3 = tint, Size = UDim2.fromScale(0, 1) }, { Kit.corner(4) })
-	local text = Kit.label("", 14, Kit.color.text, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, Font = Kit.bold, ZIndex = 3, TextStrokeTransparency = 0.5 })
-	local frame = make("Frame", { BackgroundColor3 = Kit.color.ink, Size = UDim2.new(1, 0, 0, 18) }, { Kit.corner(4), fill, text })
+	local fill = make("Frame", { BackgroundColor3 = tint, Size = UDim2.fromScale(0, 1) }, { Kit.corner(9), shading() })
+	local text = Kit.label("", 14, Kit.color.text, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, Font = Kit.bold, ZIndex = 3 })
+	Kit.outline(1.6).Parent = text
+	local frame = make("Frame", { BackgroundColor3 = Kit.color.ink, Size = UDim2.new(1, 0, 0, 18) }, { Kit.corner(9), Kit.stroke(Kit.color.ink, 2), fill, text })
 	for key, value in props or {} do
 		(frame :: any)[key] = value
 	end

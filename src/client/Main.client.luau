@@ -11,6 +11,9 @@ local Effects = require(script.Parent.Effects)
 local CombatController = require(script.Parent.CombatController)
 local Menu = require(script.Parent.UI.Menu)
 local Hud = require(script.Parent.UI.Hud)
+local RobotMenu = require(script.Parent.UI.RobotMenu)
+local Showcase = require(script.Parent.Showcase)
+local World = require(script.Parent.World)
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -31,17 +34,20 @@ end)
 pcall(function()
 	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
 	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
-	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.EmotesMenu, false)
 end)
 
 RobotAnimator.start()
 CameraController.start()
 Effects.start()
 CombatController.start()
+Showcase.start()
+World.start()
 Menu.start()
 Hud.start()
+RobotMenu.start()
+RobotAnimator.onStep = Effects.step
 CombatController.menuOpen = Menu.isOpen
-CameraController.set(false)
+CameraController.onFoot()
 
 local function rootPart(): BasePart?
 	local character = player.Character
@@ -53,7 +59,12 @@ local function follow(character: Model)
 	local humanoid = character:WaitForChild("Humanoid", 10)
 	if humanoid and player.Character == character then
 		workspace.CurrentCamera.CameraSubject = humanoid
-		workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
+		if not Showcase.active then
+			workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
+		end
+		if State.mode ~= "avatar" then
+			CameraController.set(CameraController.firstPerson) -- zoom limits depend on the robot's size
+		end
 	end
 end
 player.CharacterAdded:Connect(follow)
@@ -68,7 +79,10 @@ function handlers.profile(profile)
 	State.profile = profile
 	State.changed()
 	if first then
-		Menu.open("Play")
+		State.notify("Walk up to your giant robot and press it!", true)
+		if profile.daily.lastDay < workspace:GetServerTimeNow() // 86400 then
+			State.notify("Your daily reward is waiting in the Menu.", true)
+		end
 	end
 end
 function handlers.notice(text)
@@ -78,8 +92,27 @@ function handlers.openPage(page)
 	Menu.open(page)
 end
 
+-- The player's body changed: on foot, driving in the hub, or in a battle.
+function handlers.mode(info)
+	State.mode = info.mode
+	if info.mode ~= "battle" then
+		Menu.close()
+		RobotMenu.close()
+		if info.mode == "avatar" then
+			CameraController.onFoot()
+		else
+			CameraController.set(State.profile ~= nil and State.profile.settings.firstPerson)
+		end
+	end
+	State.changed()
+end
+function handlers.robotMenu()
+	RobotMenu.open()
+end
+
 function handlers.matchStart(info)
 	Menu.close()
+	RobotMenu.close()
 	State.queued = false
 	State.battle = info
 	State.changed()
@@ -101,6 +134,11 @@ function handlers.hud(data)
 end
 function handlers.fx(events)
 	Effects.play(events)
+	for _, e in events do
+		if e.t == "hit" and not e.dot then
+			World.cheer(0.8)
+		end
+	end
 end
 function handlers.impulse(velocity)
 	local root = rootPart()
@@ -127,15 +165,14 @@ function handlers.matchEnd(result)
 		State.battle.live = false
 	end
 	CombatController.stop()
+	World.cheer(8)
 	Hud.finish(result)
 end
 function handlers.returnToHub()
 	State.battle = nil
 	Hud.close()
 	Effects.clear()
-	CameraController.set(false)
 	State.changed()
-	Menu.open("Play")
 end
 
 (Net.get("Push") :: RemoteEvent).OnClientEvent:Connect(function(kind, data)

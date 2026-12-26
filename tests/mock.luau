@@ -96,40 +96,49 @@ end
 
 ---------------------------------------------------------------- instances
 local SIGNALS = {}
-for _, n in { "Touched", "ChildAdded", "ChildRemoved", "DescendantAdded", "AncestryChanged", "Destroying", "Changed", "PlayerAdded", "PlayerRemoving", "CharacterAdded", "Heartbeat", "RenderStepped", "Stepped", "PreSimulation", "PreRender", "Activated", "MouseEnter", "MouseLeave", "MouseButton1Down", "MouseButton1Up", "InputBegan", "InputEnded", "InputChanged", "OnServerEvent", "OnClientEvent", "Triggered", "Died", "LastInputTypeChanged", "FocusLost" } do
+for _, n in { "Touched", "ChildAdded", "ChildRemoved", "DescendantAdded", "AncestryChanged", "Destroying", "Changed", "PlayerAdded", "PlayerRemoving", "CharacterAdded", "Heartbeat", "RenderStepped", "Stepped", "PreSimulation", "PreRender", "Activated", "MouseEnter", "MouseLeave", "MouseButton1Down", "MouseButton1Up", "InputBegan", "InputEnded", "InputChanged", "OnServerEvent", "OnClientEvent", "Triggered", "MouseClick", "Died", "LastInputTypeChanged", "FocusLost" } do
 	SIGNALS[n] = true
 end
-local BASEPART = { Part = true, WedgePart = true, MeshPart = true, CornerWedgePart = true }
+local BASEPART = { Part = true, WedgePart = true, MeshPart = true, CornerWedgePart = true, UnionOperation = true, SpawnLocation = true }
 local ANCESTRY = {
 	GuiObject = { Frame = true, TextLabel = true, TextButton = true, ImageLabel = true, ImageButton = true, ScrollingFrame = true, ViewportFrame = true, CanvasGroup = true, TextBox = true },
 	GuiButton = { TextButton = true, ImageButton = true },
-	PVInstance = { Part = true, WedgePart = true, Model = true },
+	PVInstance = { Part = true, WedgePart = true, UnionOperation = true, SpawnLocation = true, Model = true },
 	Constraint = { AlignOrientation = true, LinearVelocity = true },
 }
 local V3, V2, CF, C3, UD2 = roblox.Vector3, roblox.Vector2, roblox.CFrame, roblox.Color3, roblox.UDim2
 
 -- Checks assignments against Roblox's real API, so typos and wrong value types fail here.
 local database = roblox.getReflectionDatabase()
-local function findProperty(class, key)
-	local c = database:FindClass(class)
-	while c do
-		if c.Properties[key] then
-			return c.Properties[key]
+-- Reading the database is slow, so each class is flattened once into { [property] = datatype }.
+local datatypes = {}
+local function propertiesOf(class)
+	if datatypes[class] == nil then
+		local found = false
+		local c = database:FindClass(class)
+		if c then
+			found = {}
+			while c do
+				for name, property in c.Properties do
+					found[name] = found[name] or tostring(property.Datatype)
+				end
+				c = c.Superclass and database:FindClass(c.Superclass)
+			end
 		end
-		c = c.Superclass and database:FindClass(c.Superclass)
+		datatypes[class] = found
 	end
-	return nil
+	return datatypes[class]
 end
 Mock.unknownProps = {}
 local function checkProperty(class, key, value)
-	if key == "OnServerInvoke" or not database:FindClass(class) then
+	local known = propertiesOf(class)
+	if key == "OnServerInvoke" or not known then
 		return
 	end
-	local p = findProperty(class, key)
-	if not p then
+	local want = known[key]
+	if not want then
 		error(`{class} has no property {key}`, 4)
 	end
-	local want = p.Datatype
 	local got = typeof(value)
 	if value == nil or type(value) == "table" then
 		return
@@ -227,6 +236,9 @@ function meta.__newindex(self, key, value)
 		return
 	end
 	assert(not SIGNALS[key], "cannot assign event " .. key)
+	if key == "WorldPivot" then
+		d.props.pivot = value
+	end
 	checkProperty(d.ClassName, key, value)
 	d.props[key] = value
 	if d.changed[key] then
@@ -350,6 +362,7 @@ function methods.Clone(self)
 	local d = raw[self]
 	local c = create(d.ClassName, d.Name)
 	raw[c].props = table.clone(d.props)
+	raw[c].attributes = table.clone(d.attributes)
 	for _, child in d.children do
 		child:Clone().Parent = c
 	end
@@ -376,10 +389,25 @@ function methods.GetPivot(self)
 	end
 	return d.props.CFrame
 end
+-- Carving returns a stand-in of the same size; the shape itself is not simulated.
+local function carve(self, others)
+	assert(BASEPART[raw[self].ClassName] and #others > 0, "carving needs parts")
+	task.wait(0.01)
+	local result = create("UnionOperation", "Union")
+	result.Size, result.CFrame = self.Size, self.CFrame
+	return result
+end
+methods.SubtractAsync, methods.UnionAsync = carve, carve
 function methods.Move(self, dir)
 	raw[self].props.MoveDirection = dir
 end
-for _, n in { "SetNetworkOwner", "Play", "Stop", "Emit", "BreakJoints", "Cancel", "ChangeState", "SetStateEnabled", "CaptureFocus" } do
+function methods.Play(self)
+	local play = raw[self].props.PlayTween
+	if play then
+		play()
+	end
+end
+for _, n in { "SetNetworkOwner", "Stop", "Emit", "BreakJoints", "Cancel", "ChangeState", "SetStateEnabled", "CaptureFocus" } do
 	methods[n] = function() end
 end
 
@@ -501,7 +529,7 @@ function Mock.world(options)
 		Create = function(_, x, _, goal)
 			local tween = create("Tween")
 			raw[tween].props.Completed = newSignal()
-			raw[tween].props.Play = function()
+			raw[tween].props.PlayTween = function()
 				for k, v in goal do
 					x[k] = v
 				end
@@ -613,6 +641,16 @@ function Mock.world(options)
 	end
 	camera.Parent = workspace
 	raw[workspace].props.CurrentCamera = camera
+	local terrain = create("Terrain", "Terrain")
+	for _, n in { "FillBlock", "FillBall", "FillCylinder", "SetMaterialColor" } do
+		raw[terrain].props[n] = function(_, ...)
+			for i = 1, select("#", ...) do
+				assert(select(i, ...) ~= nil, "missing terrain argument")
+			end
+		end
+	end
+	terrain.Parent = workspace
+	raw[workspace].props.Terrain = terrain
 
 	-- Loads src/ into the tree exactly the way default.project.json maps it.
 	local function loadTree(path, parent)
@@ -763,6 +801,24 @@ function Mock.world(options)
 			world.kicked[userId] = reason
 			world.leave(p)
 		end
+		-- A bare-bones avatar, loaded after a short delay like the real one.
+		raw[p].props.LoadCharacterAsync = function(self)
+			task.wait(0.2)
+			if not raw[self].Parent then
+				error("player left")
+			end
+			local old = raw[self].props.Character
+			if old and not raw[old].destroyed then
+				old:Destroy()
+			end
+			local avatar = create("Model", raw[self].Name)
+			local root = create("Part", "HumanoidRootPart")
+			root.Parent = avatar
+			create("Humanoid", "Humanoid").Parent = avatar
+			raw[avatar].props.PrimaryPart = root
+			avatar.Parent = workspace
+			self.Character = avatar
+		end
 		create("PlayerGui", "PlayerGui").Parent = p
 		create("Folder", "PlayerScripts").Parent = p
 		p.Parent = service("Players")
@@ -782,6 +838,21 @@ function Mock.world(options)
 		return raw[x]
 	end
 	-- Runs virtual time forward, firing frame events 30 times per second.
+	-- Calls something that may wait (like a remote function) and runs the clock until it returns.
+	function world.call(f, ...)
+		local result
+		local args = table.pack(...)
+		Mock.task.spawn(function()
+			result = table.pack(f(table.unpack(args, 1, args.n)))
+		end)
+		local start, errors = clock, #Mock.errors
+		while not result do
+			assert(#Mock.errors == errors, Mock.errors[#Mock.errors])
+			assert(clock - start < 30, "call never returned")
+			world.advance(1 / 30)
+		end
+		return table.unpack(result, 1, result.n)
+	end
 	function world.advance(seconds, onFrame)
 		local stop = clock + seconds
 		local run = service("RunService")

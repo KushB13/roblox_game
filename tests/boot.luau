@@ -7,6 +7,7 @@ local function errorsSince(n)
 		error("runtime error: " .. table.concat(Mock.errors, "\n---\n", n + 1), 2)
 	end
 end
+local V3
 local function start(options)
 	table.clear(Mock.errors)
 	local world = Mock.world(options)
@@ -15,7 +16,7 @@ local function start(options)
 	vm.run(world.server:FindFirstChild("Main"))
 	local net = world.game:GetService("ReplicatedStorage").Net
 	function world.act(player, ...)
-		return world.raw(net.Action).props.OnServerInvoke(player, ...)
+		return world.call(world.raw(net.Action).props.OnServerInvoke, player, ...)
 	end
 	function world.cast(player, slot, aim)
 		net.Cast.OnServerEvent:Fire(player, slot, aim)
@@ -30,18 +31,41 @@ local function start(options)
 	end
 	world.advance(1)
 	world.vmServer = vm
+	V3 = vm.env.Vector3
 	errorsSince(0)
 	return world, vm
 end
 
-local V3
--- Sections run separately so they can run in parallel: server, desktop, touch. No argument runs all.
+-- The player's robot standing in its hangar, or nil.
+local function parkedRobot(world, player)
+	for _, bay in world.game.Workspace.Hub:GetChildren() do
+		if bay.Name:find("^Bay_") then
+			for _, x in bay:GetChildren() do
+				if x:GetAttribute("OwnerId") == player.UserId then
+					return x
+				end
+			end
+		end
+	end
+	return nil
+end
+
+-- Sections run separately so they can run in parallel: server1, server2, desktop, touch.
+-- The two server sections take turns through the server tests. No argument runs everything.
 local section = require("@lune/process").args[1]
-if not section or section == "server" then
+if not section or section:find("^server") then
 	print("Server")
+	local real, turn = T.test, 0
+	local T = setmetatable({
+		test = function(name, f)
+			turn += 1
+			if not section or section == "server" .. (turn % 2 + 1) then
+				real(name, f)
+			end
+		end,
+	}, { __index = T })
 	T.test("joins, spawns a robot and sends the profile", function()
-		local world, vm = start()
-		V3 = vm.env.Vector3
+		local world = start()
 		local p = world.join(1)
 		world.advance(1)
 		errorsSince(0)
@@ -146,6 +170,7 @@ if not section or section == "server" then
 		-- The mock has no physics, so carry the player to the bot.
 		world.advance(4)
 		local mine = p.Character
+		assert(mine:GetAttribute("Scale") == 1, "battles use the battle-sized robot")
 		for _ = 1, 140 do
 			for _, robot in world.game.Workspace.Robots:GetChildren() do
 				if robot ~= mine then
@@ -167,9 +192,54 @@ if not section or section == "server" then
 		assert(summary.hits > 0 and #summary.unlocked >= 1, "hits should unlock an element")
 		world.advance(9)
 		assert(world.last(p, "returnToHub"))
-		T.eq(#world.game.Workspace.Robots:GetChildren(), 1, "bot removed")
+		T.eq(#world.game.Workspace.Robots:GetChildren(), 0, "battle robots removed")
+		assert(not p.Character:GetAttribute("Scale"), "back on foot")
+		assert(parkedRobot(world, p), "robot is back in its hangar")
 		assert(not world.game.Workspace:FindFirstChild("Arena_1"), "arena removed")
 		assert(world.act(p, "practice"), "can fight again")
+		errorsSince(0)
+	end)
+
+	T.test("robot hangar: walk up, press, climb in, get out, only your own", function()
+		local world = start()
+		local a, b = world.join(61), world.join(62)
+		world.advance(1)
+		local robot = parkedRobot(world, a)
+		assert(robot and parkedRobot(world, b), "both robots stand in their hangars")
+		T.eq(robot:GetAttribute("Scale"), 2.4)
+		assert(robot.PrimaryPart.Anchored)
+		assert(not a.Character:GetAttribute("Scale"), "players start as their avatar")
+		assert((a.Character.HumanoidRootPart.Position - robot.PrimaryPart.Position).Magnitude < 60, "spawn is next to the robot")
+		assert(a.RespawnLocation ~= b.RespawnLocation)
+
+		local click = robot.Parent:FindFirstChild("RobotTouch"):FindFirstChildOfClass("ClickDetector")
+		click.MouseClick:Fire(a)
+		assert(world.last(a, "robotMenu"), "pressing your robot opens its menu")
+		click.MouseClick:Fire(b)
+		assert(not world.last(b, "robotMenu") and world.last(b, "notice"), "someone else's robot stays closed")
+
+		assert(not world.act(a, "exitRobot"))
+		assert(world.act(a, "pilot"))
+		assert(not world.act(a, "pilot"), "cannot climb in twice")
+		T.eq(a.Character:GetAttribute("Scale"), 2.4)
+		assert(not parkedRobot(world, a), "there is only ever one copy")
+		assert(world.act(a, "setPaint", { role = "primary", index = 3 }), "can repaint while driving")
+		world.advance(1)
+		assert(world.act(a, "exitRobot"))
+		world.advance(1)
+		assert(not a.Character:GetAttribute("Scale") and parkedRobot(world, a))
+
+		-- A fall or reset puts you back on foot; a battle can start from the driver's seat.
+		assert(world.act(a, "pilot"))
+		a.Character:FindFirstChildOfClass("Humanoid").Health = 0
+		world.advance(8)
+		assert(not a.Character:GetAttribute("Scale") and parkedRobot(world, a), "respawned on foot")
+		assert(world.act(a, "pilot") and world.act(a, "practice"))
+		T.eq(a.Character:GetAttribute("Scale"), 1)
+		assert(not world.act(a, "pilot") and not world.act(a, "exitRobot"), "no swapping bodies in battle")
+		world.leave(b)
+		world.advance(1)
+		assert(not parkedRobot(world, b), "robot leaves with its owner")
 		errorsSince(0)
 	end)
 
@@ -268,9 +338,24 @@ for _, touch in { false, true } do
 		world.advance(2)
 		errorsSince(0)
 		local State = vm.require(tree.State)
+		local function act(...)
+			return world.call(State.act, ...)
+		end
 		local Menu = vm.require(tree.UI.Menu)
 		assert(State.profile, "client never received the profile")
-		assert(Menu.isOpen())
+		local parked = parkedRobot(world, p)
+		parked.Parent:FindFirstChild("RobotTouch"):FindFirstChildOfClass("ClickDetector").MouseClick:Fire(p)
+		world.advance(0.5)
+		local Showcase = vm.require(tree.Showcase)
+		assert(Showcase.active, "robot menu frames the robot")
+		vm.require(tree.UI.RobotMenu).close()
+		assert(not Showcase.active)
+		for _, action in { "pilot", "exitRobot" } do
+			assert(act(action))
+			world.advance(1)
+			T.eq(State.mode, if action == "pilot" then "robot" else "avatar")
+			errorsSince(0)
+		end
 
 		-- Press every enabled button on every page once.
 		local pressed = 0
@@ -297,18 +382,18 @@ for _, touch in { false, true } do
 			end
 		end
 		assert(pressed > 60, `only pressed {pressed}`)
-		State.act("leaveQueue")
+		act("leaveQueue")
 		State.queued = false
 
 		-- Craft through the UI state path
 		if not State.profile.compounds.Emberlash then
 			world.advance(2)
-			assert(State.act("craft", { "Fire", "Air" }))
+			assert(act("craft", { "Fire", "Air" }))
 		end
 		world.advance(1)
-		State.act("equipCompound", { slot = 1, id = "Emberlash" })
+		act("equipCompound", { slot = 1, id = "Emberlash" })
 		world.advance(1)
-		assert(State.act("practice"))
+		assert(act("practice"))
 		world.advance(6)
 		errorsSince(0)
 		assert(State.battle and State.battle.live and State.battle.hud, "battle did not go live on the client")
@@ -367,12 +452,13 @@ for _, touch in { false, true } do
 		T.eq(world.warnings or 0, before, "effect handlers warned")
 		errorsSince(0)
 
-		assert(State.act("forfeit"))
+		assert(act("forfeit"))
 		world.advance(1)
 		assert(world.last(p, "matchEnd").outcome == "loss")
 		world.advance(9)
 		T.eq(State.battle, nil)
-		assert(Menu.isOpen(), "menu returns after battle")
+		T.eq(State.mode, "avatar")
+		assert(not State.battle, "back in the hub")
 		errorsSince(0)
 	end)
 end

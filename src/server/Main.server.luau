@@ -12,6 +12,7 @@ local DataService = require(Services.DataService)
 local MapBuilder = require(Services.MapBuilder)
 local RobotService = require(Services.RobotService)
 local MatchService = require(Services.MatchService)
+local ShapeKit = require(Services.ShapeKit)
 local LeaderboardService = require(Services.LeaderboardService)
 
 local pushRemote = Net.get("Push")
@@ -48,6 +49,7 @@ local function profileChanged(player: Player)
 		if profile and player.Parent then
 			pushRemote:FireClient(player, "profile", profile)
 			updateLeaderstats(player, profile)
+			RobotService.label(player, profile)
 		end
 	end)
 end
@@ -77,6 +79,8 @@ local actions = {
 	joinQueue = { run = function(player) return MatchService.joinQueue(player) end },
 	leaveQueue = { run = function(player) return MatchService.leaveQueue(player) end },
 	practice = { run = function(player) return MatchService.practice(player) end },
+	pilot = { run = function(player, p) return RobotService.pilot(player, p) end },
+	exitRobot = { run = function(player, p) return RobotService.exitRobot(player, p) end },
 	forfeit = { free = true, run = function(player) return MatchService.forfeit(player) end },
 	leaderboards = { free = true, run = function() return true, "", LeaderboardService.boards end },
 }
@@ -137,14 +141,14 @@ end)
 
 local function watchCharacter(player: Player)
 	player.CharacterAdded:Connect(function(character)
-		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		local humanoid = character:WaitForChild("Humanoid", 10) :: Humanoid?
 		if humanoid then
 			humanoid.Died:Connect(function()
 				task.wait(2)
 				local profile = DataService.get(player)
 				-- During a battle MatchService handles the missing robot itself.
 				if profile and player.Character == character and not MatchService.isBusy(player) then
-					RobotService.spawn(player, profile, RobotService.hubSpawn())
+					RobotService.returnToHub(player, profile)
 				end
 			end)
 		end
@@ -165,6 +169,9 @@ local function joined(player: Player)
 	end
 	buckets[player] = {}
 	watchCharacter(player)
+	RobotService.assign(player)
+	-- Walk around straight away; the robot appears once the save has loaded.
+	task.spawn(RobotService.spawnAvatar, player)
 	local profile, problem = DataService.load(player)
 	if not profile then
 		if problem ~= "left" then
@@ -173,8 +180,13 @@ local function joined(player: Player)
 		return
 	end
 	Logic.refreshDay(profile, os.time())
-	RobotService.spawn(player, profile, RobotService.hubSpawn())
 	profileChanged(player)
+	while not RobotService.kitReady() do
+		task.wait(0.1)
+	end
+	if player.Parent and DataService.get(player) and RobotService.modeOf(player) ~= "battle" then
+		RobotService.park(player, profile)
+	end
 	if DataService.isTemporary(player) then
 		pushRemote:FireClient(player, "notice", "Studio test mode: progress will not be saved.")
 	end
@@ -188,9 +200,7 @@ local function left(player: Player)
 	if profile and not temporary then
 		submitScores(player, profile)
 	end
-	if player.Character then
-		player.Character:Destroy()
-	end
+	RobotService.release(player)
 	buckets[player] = nil
 end
 
@@ -201,6 +211,15 @@ local screens = MapBuilder.hub(function(player: Player, page: string)
 	if not MatchService.isBusy(player) then
 		pushRemote:FireClient(player, "openPage", page)
 	end
+end)
+RobotService.buildHangars()
+-- Bevels are carved in the background; robots wait for theirs, scenery is swapped when ready.
+task.spawn(function()
+	ShapeKit.prepareRobots()
+	RobotService.statue()
+	local scenery = MapBuilder.polishable
+	MapBuilder.polishable = {}
+	ShapeKit.polish(scenery)
 end)
 LeaderboardService.onRefresh = function(boards)
 	for index, board in boards do

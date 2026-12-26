@@ -24,6 +24,11 @@ return {
 		special = 1,
 	},
 
+	-- Hub robots tower over their owners. Battles use scale 1 inside miniature arenas,
+	-- so combat numbers stay simple and the robots still look huge.
+	HubRobotScale = 2.4,
+	HubDriveSpeed = 1.9, -- walking pace of a hub robot, as a multiple of its battle speed
+
 	Match = {
 		Countdown = 4,
 		Duration = 120,

@@ -9,13 +9,13 @@ function Preview.new(props)
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = 32
 	local view = Kit.make("ViewportFrame", {
-		BackgroundColor3 = Kit.color.ink,
-		Ambient = Color3.fromRGB(150, 150, 165),
+		BackgroundColor3 = Color3.fromRGB(120, 176, 240),
+		Ambient = Color3.fromRGB(176, 180, 196),
 		LightColor = Color3.fromRGB(255, 236, 214),
 		LightDirection = Vector3.new(-1, -1.4, 1.2),
 		CurrentCamera = camera,
 		Active = true,
-	}, { Kit.corner(8) })
+	}, { Kit.corner(14) })
 	for key, value in props do
 		view[key] = value
 	end

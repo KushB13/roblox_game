@@ -27,16 +27,22 @@ local function statText(stats): string
 	return table.concat(bits, ", ")
 end
 
-return function(page: Frame, _ctx)
+return function(page: Frame, ctx)
 	local slot = "Head"
 	local refresh
 
-	local left = Kit.make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(0.38, -8, 1, 0), Parent = page })
-	local _, show = Preview.new({ Size = UDim2.new(1, 0, 1, -196), Parent = left })
-	local power = Kit.label("", 18, C.forge, { Font = Kit.bold, Position = UDim2.fromOffset(14, 10), Size = UDim2.new(1, -28, 0, 24), ZIndex = 5, Parent = left })
-	local statGrid = Kit.panel({ AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 188), Parent = left }, { Kit.pad(12), Kit.list(1) })
+	-- With the real robot on show, stats sit beside it and the parts get the whole window.
+	local beside = ctx.side
+	local left = beside or Kit.make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(0.38, -8, 1, 0), Parent = page })
+	local show = function(_build) end
+	if not beside then
+		local _
+		_, show = Preview.new({ Size = UDim2.new(1, 0, 1, -196), Parent = left })
+	end
+	local power = Kit.label("", 24, C.gold, { Font = Kit.bold, Position = UDim2.fromOffset(14, 10), Size = UDim2.new(1, -28, 0, 24), ZIndex = 5, Parent = left }, true)
+	local statGrid = Kit.panel({ AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = if beside then UDim2.fromOffset(270, 188) else UDim2.new(1, 0, 0, 188), BackgroundTransparency = if beside then 0.2 else 0, Parent = left }, { Kit.pad(12), Kit.list(1) })
 
-	local right = Kit.make("Frame", { BackgroundTransparency = 1, Position = UDim2.new(0.38, 8, 0, 0), Size = UDim2.new(0.62, -8, 1, 0), Parent = page })
+	local right = Kit.make("Frame", { BackgroundTransparency = 1, Position = if beside then UDim2.new() else UDim2.new(0.38, 8, 0, 0), Size = if beside then UDim2.fromScale(1, 1) else UDim2.new(0.62, -8, 1, 0), Parent = page })
 	local tabs = Kit.make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 84), Parent = right })
 	local tabGrid = Kit.grid(100, 38, 6)
 	tabGrid.CellSize = UDim2.new(0.2, -6, 0, 38)
@@ -156,7 +162,6 @@ return function(page: Frame, _ctx)
 		end
 		for name, button in tabButtons do
 			button.BackgroundColor3 = if name == slot then C.forge else C.raised
-			button.TextColor3 = if name == slot then C.ink else C.text
 		end
 		Kit.clear(list)
 		if slot == "Paint" then

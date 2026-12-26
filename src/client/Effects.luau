@@ -119,7 +119,7 @@ local function damageNumber(pos: Vector3, amount: number, mine: boolean, dot: bo
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.fromScale(1, 1)
 	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.GothamBlack
+	label.Font = Enum.Font.FredokaOne
 	label.TextSize = if dot then 16 else math.clamp(18 + amount * 0.35, 20, 38)
 	label.TextColor3 = if mine then Color3.fromRGB(255, 226, 120) else Color3.fromRGB(255, 96, 96)
 	label.TextStrokeTransparency = 0.4
@@ -128,6 +128,44 @@ local function damageNumber(pos: Vector3, amount: number, mine: boolean, dot: bo
 	gui.Parent = anchor
 	tween(anchor, 0.7, { CFrame = anchor.CFrame + Vector3.new(0, 3.5, 0) })
 	tween(label, 0.75, { TextTransparency = 1, TextStrokeTransparency = 1 })
+end
+
+-- Dust and ground cracks under a robot's foot.
+function Effects.step(model: Model, strength: number)
+	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then
+		return
+	end
+	local scale = model:GetAttribute("Scale") or 1
+	local away = (root.Position - workspace.CurrentCamera.CFrame.Position).Magnitude
+	if away > 150 then
+		return
+	end
+	local floor = root.Position - Vector3.new(0, 4.3 * scale, 0)
+	local dust = Color3.fromRGB(226, 208, 176)
+	for _ = 1, if strength > 1.3 then 9 else 4 do
+		local dir = Vector3.new(math.random() - 0.5, 0.12 + math.random() * 0.2, math.random() - 0.5) * 5 * scale * strength
+		local size = (0.5 + math.random() * 0.5) * scale
+		local puff = ghost(Enum.PartType.Ball, Vector3.one * size, CFrame.new(floor + dir * 0.25), dust, M.SmoothPlastic, 0.45, 0.65)
+		tween(puff, 0.6, { CFrame = CFrame.new(floor + dir), Size = Vector3.one * size * 2.4, Transparency = 1 })
+	end
+	local mine = model:GetAttribute("FighterId") == Players.LocalPlayer.UserId
+	local near = math.clamp(1 - away / 150, 0, 1) ^ 2
+	CameraController.shake((if mine then 0.22 else 0.3 * near) * math.min(scale, 2) * 0.6 * strength)
+	Sounds.play("step", 1.35 / math.sqrt(scale), (if mine then 0.8 else near) * math.min(strength, 1.2))
+end
+
+-- White flash over a robot that was just hit.
+local function flash(model: Model?)
+	if model and not model:FindFirstChild("HitFlash") then
+		local glow = Instance.new("Highlight")
+		glow.Name = "HitFlash"
+		glow.FillColor, glow.FillTransparency, glow.OutlineTransparency = Color3.new(1, 1, 1), 0.35, 1
+		glow.DepthMode = Enum.HighlightDepthMode.Occluded
+		glow.Parent = model
+		tween(glow, 0.16, { FillTransparency = 1 })
+		Debris:AddItem(glow, 0.18)
+	end
 end
 
 ---------------------------------------------------------------- event handlers
@@ -299,7 +337,10 @@ end
 function on.hit(e)
 	damageNumber(e.pos, e.amount, e.by == myId, e.dot)
 	if not e.dot then
-		sparks(e.pos, STEEL, 3)
+		sparks(e.pos, STEEL, 5)
+		if e.who ~= myId or not CameraController.firstPerson then
+			flash(Effects.modelOf(e.who))
+		end
 		if e.who == myId then
 			CameraController.shake(math.clamp(e.amount / 60, 0.12, 0.7))
 			Effects.onHurt()

@@ -167,10 +167,7 @@ local function startMatch(sideA, sideB)
 			side.id = side.player.UserId
 			queue[side.player] = nil
 			matchOf[side.player] = match
-			if not rootOf({ model = side.player.Character }) then
-				RobotService.spawn(side.player, side.build, at)
-			end
-			side.model = side.player.Character
+			side.model = RobotService.spawn(side.player, side.build, at)
 			side.name = side.player.DisplayName
 		else
 			side.id = nextBotId
@@ -199,6 +196,7 @@ local function startMatch(sideA, sideB)
 		local foe = match.sides[3 - index]
 		push(side.player, "matchStart", {
 			arena = definition.name,
+			arenaId = definition.id,
 			countdown = Config.Match.Countdown,
 			duration = Config.Match.Duration,
 			myId = side.id,
@@ -359,20 +357,8 @@ function finish(match, resultForA: string, reason: string?)
 				end
 				local profile = side.player.Parent and DataService.get(side.player)
 				if profile then
-					local at = RobotService.hubSpawn()
-					if rootOf(side) then
-						side.model:SetAttribute("InMatch", nil)
-						side.model:SetAttribute("Cloaked", nil)
-						place(side, at)
-						local humanoid = humanoidOf(side)
-						if humanoid then
-							humanoid.JumpPower = 46
-						end
-						RobotService.redress(side.player, profile)
-					else
-						RobotService.spawn(side.player, profile, at)
-					end
 					push(side.player, "returnToHub", {})
+					task.spawn(RobotService.returnToHub, side.player, profile)
 				end
 			elseif side.model then
 				side.model:Destroy()
@@ -477,7 +463,7 @@ function MatchService.practice(player: Player): (boolean, string)
 		return false, "You are already in a battle."
 	end
 	local side = playerSide(player)
-	if not side then
+	if not side or RobotService.isLoading(player) or not RobotService.kitReady() then
 		return false, "Your robot is still loading."
 	end
 	queue[player] = nil
@@ -508,7 +494,9 @@ end
 local function runMatchmaking()
 	local waiting = {}
 	for player, entry in queue do
-		if player.Parent then
+		if RobotService.isLoading(player) or not RobotService.kitReady() then
+			continue
+		elseif player.Parent then
 			table.insert(waiting, { player = player, entry = entry })
 		else
 			queue[player] = nil
@@ -572,7 +560,10 @@ function MatchService.start()
 			for _, player in Players:GetPlayers() do
 				local root = rootOf({ model = player.Character })
 				if root and not matchOf[player] and root.Position.Y < -40 then
-					player.Character:PivotTo(RobotService.hubSpawn())
+					local profile = DataService.get(player)
+					if profile and not RobotService.isLoading(player) then
+						task.spawn(RobotService.returnToHub, player, profile)
+					end
 				end
 			end
 		end

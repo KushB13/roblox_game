@@ -29,15 +29,6 @@ function Hud.start()
 	local blind = make("Frame", { BackgroundColor3 = Color3.fromRGB(6, 6, 10), BackgroundTransparency = 1, Size = UDim2.fromScale(2, 2), ZIndex = 0, Parent = gui })
 	local hurt = make("Frame", { BackgroundColor3 = C.bad, BackgroundTransparency = 1, Size = UDim2.fromScale(2, 2), ZIndex = 0, Parent = gui })
 
-	-- Cockpit brackets, shown only in first person
-	local cockpit = make("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Visible = false, Parent = gui })
-	for i = 0, 3 do
-		local right, bottom = i % 2, i // 2
-		local corner = make("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(right, bottom), Position = UDim2.new(right, if right == 1 then -26 else 26, bottom, if bottom == 1 then -26 else 26), Size = UDim2.fromOffset(110, 80), Parent = cockpit })
-		make("Frame", { BackgroundColor3 = C.energy, BackgroundTransparency = 0.45, AnchorPoint = Vector2.new(0, bottom), Position = UDim2.fromScale(0, bottom), Size = UDim2.new(1, 0, 0, 3), Parent = corner })
-		make("Frame", { BackgroundColor3 = C.energy, BackgroundTransparency = 0.45, AnchorPoint = Vector2.new(right, 0), Position = UDim2.fromScale(right, 0), Size = UDim2.new(0, 3, 1, 0), Parent = corner })
-	end
-
 	-- Crosshair and hit marker
 	local cross = make("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(26, 26), Parent = gui })
 	for _, r in { 0, 90 } do
@@ -53,16 +44,16 @@ function Hud.start()
 	local function fighterPanel(side: number, tint: Color3)
 		local align = if side == 0 then Enum.TextXAlignment.Left else Enum.TextXAlignment.Right
 		local frame = make("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(side, 0), Position = UDim2.fromScale(side, 0), Size = UDim2.new(0.5, -62, 1, 0), Parent = top })
-		local name = Kit.label("", 16, C.text, { Font = Kit.bold, TextXAlignment = align, TextStrokeTransparency = 0.6, Parent = frame })
+		local name = Kit.label("", 16, C.text, { Font = Kit.bold, TextXAlignment = align, TextStrokeTransparency = 0.2, Parent = frame })
 		local _, set = Kit.bar(tint, { Position = UDim2.fromOffset(0, 26), Size = UDim2.new(1, 0, 0, 26), Parent = frame })
-		local status = Kit.label("", 14, C.muted, { Position = UDim2.fromOffset(0, 54), TextXAlignment = align, TextStrokeTransparency = 0.6, RichText = true, Parent = frame })
+		local status = Kit.label("", 14, C.muted, { Position = UDim2.fromOffset(0, 54), TextXAlignment = align, TextStrokeTransparency = 0.2, RichText = true, Parent = frame })
 		return name, set, status
 	end
 	local myName, setHp, myStatus = fighterPanel(0, C.good)
 	local foeName, setFoe, foeStatus = fighterPanel(1, C.bad)
 	local clockBox = Kit.panel({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.fromOffset(100, 54), Parent = top })
 	local clock = Kit.label("", 26, C.text, { Font = Kit.bold, Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, Parent = clockBox })
-	local hits = Kit.label("", 14, C.forge, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 56), Size = UDim2.fromOffset(120, 22), Font = Kit.bold, TextXAlignment = Enum.TextXAlignment.Center, TextStrokeTransparency = 0.6, Parent = top })
+	local hits = Kit.label("", 14, C.forge, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 56), Size = UDim2.fromOffset(120, 22), Font = Kit.bold, TextXAlignment = Enum.TextXAlignment.Center, TextStrokeTransparency = 0.2, Parent = top })
 
 	---------------------------------------------------------------- bottom: energy, weapon and compounds
 	local touch = UserInputService.TouchEnabled
@@ -130,9 +121,9 @@ function Hud.start()
 	end)
 
 	---------------------------------------------------------------- big text and results
-	local big = Kit.label("", 64, C.text, { Font = Kit.heading, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.34), Size = UDim2.new(1, 0, 0, 90), TextXAlignment = Enum.TextXAlignment.Center, TextStrokeTransparency = 0.4, ZIndex = 6, Parent = gui })
-	local small = Kit.label("", 20, C.text, { Font = Kit.bold, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.34, 62), Size = UDim2.new(1, 0, 0, 30), TextXAlignment = Enum.TextXAlignment.Center, TextStrokeTransparency = 0.4, ZIndex = 6, Parent = gui })
-	local results = make("TextButton", { Text = "", AutoButtonColor = false, Modal = true, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromOffset(500, 400), BackgroundColor3 = C.ink, BackgroundTransparency = 0.05, Visible = false, ZIndex = 8, Parent = gui }, { Kit.corner(12), Kit.stroke(C.line), Kit.pad(22) })
+	local big = Kit.label("", 72, C.gold, { Font = Kit.heading, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.34), Size = UDim2.new(1, 0, 0, 90), TextXAlignment = Enum.TextXAlignment.Center, TextStrokeTransparency = 0, ZIndex = 6, Parent = gui })
+	local small = Kit.label("", 20, C.text, { Font = Kit.bold, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.34, 62), Size = UDim2.new(1, 0, 0, 30), TextXAlignment = Enum.TextXAlignment.Center, TextStrokeTransparency = 0, ZIndex = 6, Parent = gui })
+	local results = make("TextButton", { Text = "", AutoButtonColor = false, Modal = true, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromOffset(500, 400), BackgroundColor3 = C.window, Visible = false, ZIndex = 8, Parent = gui }, { Kit.corner(24), Kit.stroke(C.ink, 5), Kit.pad(22) })
 	local resultBody = make("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 8, Parent = results }, { Kit.list(8) })
 
 	---------------------------------------------------------------- state updates
@@ -230,7 +221,7 @@ function Hud.start()
 			Kit.label(text, size, tint, { Font = font or Kit.body, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, size + 10), ZIndex = 9, LayoutOrder = #resultBody:GetChildren(), Parent = resultBody })
 		end
 		local won = r.outcome == "win"
-		line(if won then "VICTORY" elseif r.outcome == "draw" then "DRAW" else "DEFEAT", 38, if won then C.forge elseif r.outcome == "draw" then C.text else C.bad, Kit.heading)
+		line(if won then "VICTORY" elseif r.outcome == "draw" then "DRAW" else "DEFEAT", 44, if won then C.gold elseif r.outcome == "draw" then C.text else C.bad, Kit.heading)
 		line(r.reason or (if won then `{r.foeName} is scrap` elseif r.outcome == "draw" then "Both robots went down" else `{r.foeName} won this round`), 16, C.muted)
 		line(`+{r.scrap} Scrap     +{r.xp} XP`, 22, C.text, Kit.bold)
 		line(`{r.damage} damage dealt, {r.hits} hits counted toward elements`, 16, C.muted)
@@ -250,7 +241,7 @@ function Hud.start()
 		if r.reduced then
 			line("Rewards are lower because you have fought this pilot several times today.", 14, C.muted)
 		end
-		line("Returning to the Forge...", 14, C.muted)
+		line("Heading back to the island...", 14, C.muted)
 		Sounds.play(if won then "win" else "bad")
 	end
 
@@ -270,7 +261,6 @@ function Hud.start()
 		Kit.tween(hurt, 0.35, { BackgroundTransparency = 1 })
 	end
 	local function onCamera(firstPerson: boolean)
-		cockpit.Visible = firstPerson
 		cross.Visible = firstPerson or touch
 	end
 	CameraController.onChanged = onCamera

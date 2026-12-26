@@ -5,10 +5,10 @@ local Kit = require(script.Parent.Parent.Kit)
 local State = require(script.Parent.Parent.Parent.State)
 local C = Kit.color
 
-return function(page: Frame, _ctx)
+return function(page: Frame, ctx)
 	Kit.label("Upgrades apply to your robot whatever parts it wears. Each level adds a little less than the last, so a balanced robot gets the most for its Scrap.", 15, C.muted, { Size = UDim2.new(1, 0, 0, 40), Parent = page })
 	local grid = Kit.grid(0, 118, 10)
-	grid.CellSize = UDim2.new(0.5, -8, 0, 118)
+	grid.CellSize = if ctx.side then UDim2.new(1, -4, 0, 118) else UDim2.new(0.5, -8, 0, 118)
 	local list = Kit.scroller({ Position = UDim2.fromOffset(0, 48), Size = UDim2.new(1, 0, 1, -48), Parent = page }, grid)
 
 	return function(p)
