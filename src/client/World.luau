@@ -5,9 +5,57 @@ local RunService = game:GetService("RunService")
 local Showcase = require(script.Parent.Showcase)
 local State = require(script.Parent.State)
 
+local Scenery = require(script.Parent.Scenery)
+
 local World = {}
 local cheerUntil = 0
-local fans = {}
+local stands = {} -- [stand] = { parts, homes, seeds }
+
+local SHIRTS = { "ec4a42", "409eff", "ffc834", "62cc5c", "9e62f6", "ff8c2c", "ff7ab2", "f6f6f0", "2eccc4" }
+local SKIN = { "ffd6b2", "e0ac80", "a8704c", "704a34" }
+
+-- Fills one row of the stadium with people. They exist only on this screen.
+local function seatCrowd(stand: BasePart)
+	local seats, width = stand:GetAttribute("Seats"), stand:GetAttribute("Width")
+	if not seats or stands[stand] then
+		return
+	end
+	local rng = Random.new(stand:GetAttribute("Seed"))
+	local crowd = { parts = {}, homes = {}, seeds = {} }
+	stands[stand] = crowd
+	local folder = Instance.new("Folder")
+	folder.Name = "Crowd"
+	folder.Parent = stand
+	for k = 1, seats do
+		if rng:NextNumber() < 0.86 then
+			local shirt, skin = Color3.fromHex(SHIRTS[rng:NextInteger(1, #SHIRTS)]), Color3.fromHex(SKIN[rng:NextInteger(1, #SKIN)])
+			local x = (k - (seats + 1) / 2) * (width / seats) + rng:NextNumber(-0.7, 0.7)
+			local seed = rng:NextNumber(0, 6)
+			local home = stand.CFrame * CFrame.new(x, 1.5, 0) * CFrame.Angles(0, math.pi, 0)
+			local entries = Scenery.prop("fan", 1, shirt, skin)
+			if not stand.Parent then
+				return
+			end
+			local part: BasePart
+			if entries then
+				part = Scenery.finish(entries[1], 1)
+				home *= CFrame.new(entries[1].centre)
+			else
+				part = Instance.new("Part")
+				part.Size, part.Color = Vector3.new(1.3, 2.2, 0.8), shirt
+				part.Anchored, part.CanCollide, part.CanTouch, part.CanQuery = true, false, false, false
+				home *= CFrame.new(0, 1.1, 0)
+			end
+			part.Name = "Fan"
+			part.CastShadow = false
+			part.CFrame = home
+			part.Parent = folder
+			table.insert(crowd.parts, part)
+			table.insert(crowd.homes, home)
+			table.insert(crowd.seeds, seed)
+		end
+	end
+end
 
 -- The crowd jumps harder for a while after something exciting.
 function World.cheer(seconds: number)
@@ -42,15 +90,14 @@ local function marker()
 end
 
 function World.start()
-	local function addFan(fan)
-		fans[fan] = { seed = math.random() * 6, last = false }
-	end
-	CollectionService:GetInstanceAddedSignal("Fan"):Connect(addFan)
-	CollectionService:GetInstanceRemovedSignal("Fan"):Connect(function(fan)
-		fans[fan] = nil
+	CollectionService:GetInstanceAddedSignal("Stand"):Connect(function(stand)
+		task.defer(seatCrowd, stand)
 	end)
-	for _, fan in CollectionService:GetTagged("Fan") do
-		addFan(fan)
+	CollectionService:GetInstanceRemovedSignal("Stand"):Connect(function(stand)
+		stands[stand] = nil
+	end)
+	for _, stand in CollectionService:GetTagged("Stand") do
+		task.spawn(seatCrowd, stand)
 	end
 
 	local arrow = marker()
@@ -77,19 +124,26 @@ function World.start()
 
 		-- The crowd moves at 20 steps a second, which is plenty for something this small.
 		fanClock += dt
-		if fanClock < 0.05 or not State.battle then
+		if fanClock < 0.05 or not State.battle or (State.profile and State.profile.settings.fast) then
 			return
 		end
 		fanClock = 0
 		local excited = now < cheerUntil
-		for fan, info in fans do
-			local base = fan:GetAttribute("Home")
-			if not base or (base.Position - eye).Magnitude > 260 then
+		for stand, crowd in stands do
+			if not stand.Parent then
+				stands[stand] = nil
 				continue
 			end
-			local wave = math.sin(now * (if excited then 11 else 3) + info.seed)
-			local hop = math.max(0, wave) * (if excited then 1.1 else 0.22)
-			fan:PivotTo(base * CFrame.new(0, 0.75 + hop, 0) * CFrame.Angles(0, 0, wave * 0.08))
+			if (stand.Position - eye).Magnitude > 240 then
+				continue
+			end
+			local frames = table.create(#crowd.parts)
+			for i, home in crowd.homes do
+				local wave = math.sin(now * (if excited then 11 else 3) + crowd.seeds[i])
+				local hop = math.max(0, wave) * (if excited then 1.1 else 0.22)
+				frames[i] = home * CFrame.new(0, hop, 0) * CFrame.Angles(0, 0, wave * 0.08)
+			end
+			workspace:BulkMoveTo(crowd.parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
 		end
 	end)
 end

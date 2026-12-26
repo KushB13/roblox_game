@@ -415,6 +415,13 @@ local function updateCloak(model: Model)
 	end
 end
 
+-- Newly attached parts must match a robot that is already cloaked.
+function Effects.dressed(model: Model)
+	if model:GetAttribute("Cloaked") then
+		updateCloak(model)
+	end
+end
+
 function Effects.start()
 	RunService.RenderStepped:Connect(function(dt)
 		for id, shot in shots do

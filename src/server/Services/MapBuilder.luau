@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local Shapes = require(Shared.Shapes)
+local ShapeKit = require(script.Parent.ShapeKit)
 
 local MapBuilder = { polishable = {} :: { BasePart } }
 
@@ -22,6 +23,8 @@ local C = {
 }
 
 ---------------------------------------------------------------- building helpers
+
+local CARVED = { B = true, T = true, O = true, R = true, H = true }
 
 -- Shape codes are explained in Shapes. Extra keys are part properties; `solid = false` makes decoration.
 local function add(parent, code: string, size: Vector3, cf: CFrame, tint: Color3, material, extra)
@@ -43,7 +46,13 @@ local function add(parent, code: string, size: Vector3, cf: CFrame, tint: Color3
 		part.CanCollide, part.CanTouch, part.CanQuery = false, false, false
 	end
 	part.Parent = parent
-	if code == "B" and part:IsA("Part") and material ~= M.Neon and part.Transparency == 0 then
+	if ShapeKit.meshes then
+		-- Each player's device swaps this for a bevelled mesh of exactly this size (see Scenery).
+		if CARVED[code] and part.Transparency < 1 and (code ~= "B" or math.min(size.X, size.Y, size.Z) >= 0.28) then
+			part:SetAttribute("Shape", code)
+			CollectionService:AddTag(part, "Shape")
+		end
+	elseif code == "B" and part:IsA("Part") and material ~= M.Neon and part.Transparency == 0 then
 		table.insert(MapBuilder.polishable, part)
 	end
 	return part
@@ -69,7 +78,7 @@ end
 
 local function light(part: BasePart, tint: Color3, range: number, brightness: number)
 	local l = Instance.new("PointLight")
-	l.Color, l.Range, l.Brightness = tint, range, brightness
+	l.Color, l.Range, l.Brightness, l.Shadows = tint, range, brightness, false
 	l.Parent = part
 end
 
@@ -113,12 +122,69 @@ local function board(parent, w: number, h: number, cf: CFrame, text: string, fac
 	return sign(plate, text, ink or C.white)
 end
 
+--[[
+	A detailed prop. Plain parts are placed here so the server has something solid; each player's
+	device then swaps in the model of the same name from PropMeshes (see the client's Scenery).
+]]
+local function prop(parent, kind: string, cf: CFrame, scale: number, tint: Color3?, fill: (Instance) -> ()): Model
+	local m = Instance.new("Model")
+	m.Name = kind
+	m:SetAttribute("Kind", kind)
+	m:SetAttribute("Scale", scale)
+	m:SetAttribute("Tint", tint)
+	m:SetAttribute("Seed", math.floor(math.abs(cf.X * 7 + cf.Z * 3)) % 4 + 1)
+	fill(m)
+	for _, part in m:GetDescendants() do
+		CollectionService:RemoveTag(part, "Shape")
+	end
+	m.WorldPivot = cf
+	m.Parent = parent
+	CollectionService:AddTag(m, "Prop")
+	return m
+end
+
+--[[
+	A prop with real physics: robots, avatars and blasts can knock it about. It lives in its own
+	folder, so shots and aim ignore it. `size` is the collision block at scale 1.
+]]
+local function loose(parent, kind: string, cf: CFrame, scale: number, tint: Color3?, round: boolean, size: Vector3, density: number)
+	local home = parent:FindFirstChild("Loose")
+	if not home then
+		home = Instance.new("Folder")
+		home.Name = "Loose"
+		home.Parent = parent
+	end
+	local m = Instance.new("Model")
+	m.Name = kind
+	m:SetAttribute("Kind", kind)
+	m:SetAttribute("Scale", scale)
+	m:SetAttribute("Tint", tint)
+	m:SetAttribute("Seed", 1)
+	local body = Instance.new("Part")
+	body.Name = "Body"
+	body.Shape = if round then Enum.PartType.Cylinder else Enum.PartType.Block
+	body.TopSurface, body.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+	local frame = cf * at(0, (if round then size.X else size.Y) * scale / 2 + 0.05, 0) * (if round then UP else CFrame.new())
+	body.Size = size * scale
+	body.CFrame = frame
+	body.Color = tint or C.steel
+	body.Material = M.Metal
+	body.CanQuery = false
+	body.CustomPhysicalProperties = PhysicalProperties.new(density, 0.5, 0.25, 1, 1)
+	body.Parent = m
+	m.PrimaryPart = body
+	m:SetAttribute("Base", frame:Inverse() * cf)
+	m.Parent = home
+	CollectionService:AddTag(m, "Prop")
+	CollectionService:AddTag(body, "Loose")
+	return m
+end
+
 ---------------------------------------------------------------- nature
 
 local function tree(parent, cf: CFrame, size: number, rng: Random, kind: string)
-	local folder = Instance.new("Model")
-	folder.Name = "Tree"
 	local s = size
+	local folder = Instance.new("Model")
 	if kind == "pine" then
 		tube(folder, 0.9 * s, 5 * s, cf * at(0, 2.5 * s, 0), C.woodDark, M.Wood)
 		for i = 0, 3 do
@@ -139,104 +205,133 @@ local function tree(parent, cf: CFrame, size: number, rng: Random, kind: string)
 		end
 		add(folder, "E", V(6, 4.6, 6) * s, cf * at(0.6 * s, 14.6 * s, 0), palette[2], M.SmoothPlastic, DECOR)
 	end
+	folder.Name = "Tree"
+	folder:SetAttribute("Kind", kind)
+	folder:SetAttribute("Scale", s)
+	folder:SetAttribute("Seed", rng:NextInteger(1, 3))
+	for _, part in folder:GetDescendants() do
+		CollectionService:RemoveTag(part, "Shape")
+	end
 	folder.WorldPivot = cf
 	folder.Parent = parent
+	CollectionService:AddTag(folder, "Prop")
 end
 
-local function bush(parent, cf: CFrame, s: number, flowers: Color3?)
-	add(parent, "E", V(5, 3.8, 4.4) * s, cf * at(0, 1.1 * s, 0), C.leaf, nil, DECOR)
-	add(parent, "E", V(3.6, 3, 3.4) * s, cf * at(2 * s, 0.9 * s, 0.6 * s), C.leafLight, nil, DECOR)
-	add(parent, "E", V(3.4, 2.6, 3.2) * s, cf * at(-2 * s, 0.8 * s, 0.4 * s), C.leafDark, nil, DECOR)
-	if flowers then
-		for i = 0, 4 do
-			local a = i / 5 * math.pi * 2
-			add(parent, "S", V(0.7, 0.7, 0.7) * s, cf * at(math.cos(a) * 1.9 * s, 2.3 * s, math.sin(a) * 1.6 * s), flowers, nil, DECOR)
+local function bush(outer, cf: CFrame, s: number, flowers: Color3?)
+	prop(outer, "bush", cf, s, flowers or C.white, function(parent)
+		add(parent, "E", V(5, 3.8, 4.4) * s, cf * at(0, 1.1 * s, 0), C.leaf, nil, DECOR)
+		add(parent, "E", V(3.6, 3, 3.4) * s, cf * at(2 * s, 0.9 * s, 0.6 * s), C.leafLight, nil, DECOR)
+		add(parent, "E", V(3.4, 2.6, 3.2) * s, cf * at(-2 * s, 0.8 * s, 0.4 * s), C.leafDark, nil, DECOR)
+		if flowers then
+			for i = 0, 4 do
+				local a = i / 5 * math.pi * 2
+				add(parent, "S", V(0.7, 0.7, 0.7) * s, cf * at(math.cos(a) * 1.9 * s, 2.3 * s, math.sin(a) * 1.6 * s), flowers, nil, DECOR)
+			end
 		end
-	end
+	end)
 end
 
-local function flower(parent, cf: CFrame, tint: Color3)
-	tube(parent, 0.09, 1.6, cf * at(0, 0.8, 0), C.leafDark, nil, DECOR)
-	for i = 0, 3 do
-		add(parent, "E", V(0.9, 0.3, 0.5), cf * at(0, 1.6, 0) * turn(0, i * 90 + 45, 0) * at(0.4, 0, 0), tint, nil, DECOR)
-	end
-	add(parent, "S", V(0.45, 0.45, 0.45), cf * at(0, 1.68, 0), C.yellow, nil, DECOR)
+local function flower(outer, cf: CFrame, tint: Color3)
+	prop(outer, "flowers", cf, 1, tint, function(parent)
+		tube(parent, 0.09, 1.6, cf * at(0, 0.8, 0), C.leafDark, nil, DECOR)
+		for i = 0, 3 do
+			add(parent, "E", V(0.9, 0.3, 0.5), cf * at(0, 1.6, 0) * turn(0, i * 90 + 45, 0) * at(0.4, 0, 0), tint, nil, DECOR)
+		end
+		add(parent, "S", V(0.45, 0.45, 0.45), cf * at(0, 1.68, 0), C.yellow, nil, DECOR)
+	end)
 end
 
-local function rocks(parent, cf: CFrame, s: number)
-	add(parent, "T", V(6, 4, 5) * s, cf * at(0, 1.6 * s, 0) * turn(4, 20, 6), C.stoneDark, M.Slate)
-	add(parent, "T", V(3.6, 2.6, 3.4) * s, cf * at(3.4 * s, 1 * s, 1 * s) * turn(-6, 60, 4), C.stone, M.Slate)
+local function rocks(outer, cf: CFrame, s: number)
+	prop(outer, "rocks", cf, s, nil, function(parent)
+		add(parent, "T", V(6, 4, 5) * s, cf * at(0, 1.6 * s, 0) * turn(4, 20, 6), C.stoneDark, M.Slate)
+		add(parent, "T", V(3.6, 2.6, 3.4) * s, cf * at(3.4 * s, 1 * s, 1 * s) * turn(-6, 60, 4), C.stone, M.Slate)
+	end)
 end
 
-local function lamp(parent, cf: CFrame)
-	add(parent, "T", V(1.8, 1.2, 1.8), cf * at(0, 0.6, 0), C.navy)
-	tube(parent, 0.28, 11, cf * at(0, 6, 0), C.navy)
-	hoop(parent, 0.55, 0.4, cf * at(0, 3, 0), C.gold, M.Metal)
-	add(parent, "O", V(3, 1.6, 3), cf * at(0, 12.9, 0), C.navy, nil, DECOR)
-	local bulb = add(parent, "S", V(1.9, 1.9, 1.9), cf * at(0, 12, 0), rgb(255, 232, 178), M.Neon, DECOR)
-	light(bulb, rgb(255, 222, 160), 18, 0.5)
+local function lamp(outer, cf: CFrame)
+	prop(outer, "lamp", cf, 1, nil, function(parent)
+		add(parent, "T", V(1.8, 1.2, 1.8), cf * at(0, 0.6, 0), C.navy)
+		tube(parent, 0.28, 11, cf * at(0, 6, 0), C.navy)
+		hoop(parent, 0.55, 0.4, cf * at(0, 3, 0), C.gold, M.Metal)
+		add(parent, "O", V(3, 1.6, 3), cf * at(0, 12.9, 0), C.navy, nil, DECOR)
+		local bulb = add(parent, "S", V(1.9, 1.9, 1.9), cf * at(0, 12, 0), rgb(255, 232, 178), M.Neon, DECOR)
+		light(bulb, rgb(255, 222, 160), 18, 0.5)
+	end)
 end
 
-local function bench(parent, cf: CFrame)
-	for i = -1, 1 do
-		add(parent, "B", V(6.4, 0.34, 0.7), cf * at(0, 1.7, i * 0.85), C.wood, M.WoodPlanks)
-	end
-	for i = 0, 1 do
-		add(parent, "B", V(6.4, 0.7, 0.3), cf * at(0, 2.6 + i * 0.95, 1.4) * turn(12, 0, 0), C.wood, M.WoodPlanks)
-	end
-	for _, s in { -1, 1 } do
-		add(parent, "B", V(0.5, 1.6, 2.6), cf * at(s * 2.6, 0.8, 0), C.navy, M.Metal)
-		add(parent, "B", V(0.4, 2.6, 0.4), cf * at(s * 2.6, 2.7, 1.62) * turn(12, 0, 0), C.navy, M.Metal)
-	end
+local function bench(outer, cf: CFrame)
+	prop(outer, "bench", cf, 1, nil, function(parent)
+		for i = -1, 1 do
+			add(parent, "B", V(6.4, 0.34, 0.7), cf * at(0, 1.7, i * 0.85), C.wood, M.WoodPlanks)
+		end
+		for i = 0, 1 do
+			add(parent, "B", V(6.4, 0.7, 0.3), cf * at(0, 2.6 + i * 0.95, 1.4) * turn(12, 0, 0), C.wood, M.WoodPlanks)
+		end
+		for _, s in { -1, 1 } do
+			add(parent, "B", V(0.5, 1.6, 2.6), cf * at(s * 2.6, 0.8, 0), C.navy, M.Metal)
+			add(parent, "B", V(0.4, 2.6, 0.4), cf * at(s * 2.6, 2.7, 1.62) * turn(12, 0, 0), C.navy, M.Metal)
+		end
+	end)
 end
 
 ---------------------------------------------------------------- props
 
 local function crate(parent, cf: CFrame, s: number, tint: Color3?)
-	add(parent, "B", V(3.6, 3.6, 3.6) * s, cf * at(0, 1.8 * s, 0), tint or C.wood, if tint then M.SmoothPlastic else M.WoodPlanks)
-	for _, y in { 0.28, 3.32 } do
-		add(parent, "B", V(3.9, 0.56, 3.9) * s, cf * at(0, y * s, 0), if tint then C.dark else C.woodDark, if tint then M.Metal else M.Wood, DECOR)
-	end
+	loose(parent, "crate", cf, s, tint or C.wood, false, V(3.8, 3.7, 3.8), 0.35)
 end
-local function barrel(parent, cf: CFrame, tint: Color3)
-	tube(parent, 1.4, 4, cf * at(0, 2, 0), tint)
-	for _, y in { 0.3, 1.4, 2.7, 3.8 } do
-		hoop(parent, 1.52, 0.3, cf * at(0, y, 0), C.steel, M.Metal)
-	end
+local function barrel(parent, cf: CFrame, tint: Color3, s: number?)
+	loose(parent, "barrel", cf, s or 1, tint, true, V(4, 2.8, 2.8), 0.4)
 end
-local function toolChest(parent, cf: CFrame)
-	add(parent, "B", V(7, 5, 3), cf * at(0, 3.1, 0), C.red)
-	for i = 0, 3 do
-		add(parent, "B", V(6.4, 0.9, 0.3), cf * at(0, 1.5 + i * 1.08, -1.5), rgb(255, 104, 92), nil, DECOR)
-		add(parent, "B", V(3, 0.3, 0.3), cf * at(0, 1.6 + i * 1.08, -1.75), C.concrete, M.Metal, DECOR)
-	end
-	add(parent, "B", V(7.3, 0.5, 3.3), cf * at(0, 5.8, 0), C.dark, M.Metal)
-	for _, x in { -2.8, 2.8 } do
-		add(parent, "C", V(0.6, 1.1, 1.1), cf * at(x, 0.55, 0), C.rubber, M.Rubber, DECOR)
-	end
+local function cone(parent, cf: CFrame, s: number)
+	loose(parent, "cone", cf, s, nil, false, V(2.1, 2.7, 2.1), 0.2)
 end
-local function monitor(parent, cf: CFrame, text: string, glow: Color3)
-	tube(parent, 0.4, 5, cf * at(0, 2.5, 0.4), C.dark, M.Metal)
-	add(parent, "T", V(3, 0.6, 3), cf * at(0, 0.3, 0.4), C.dark, M.Metal)
-	add(parent, "B", V(7, 4.6, 0.7), cf * at(0, 6.4, 0), C.navy)
-	local screen = add(parent, "B", V(6.3, 3.9, 0.2), cf * at(0, 6.4, -0.38), rgb(20, 30, 50), nil, DECOR)
-	sign(screen, text, glow, rgb(10, 16, 30))
+local function tyre(parent, cf: CFrame, s: number)
+	loose(parent, "tyre", cf, s, nil, true, V(1.3, 4.2, 4.2), 0.5)
+end
+local function toolChest(outer, cf: CFrame)
+	prop(outer, "toolChest", cf, 1, nil, function(parent)
+		add(parent, "B", V(7, 5, 3), cf * at(0, 3.1, 0), C.red)
+		for i = 0, 3 do
+			add(parent, "B", V(6.4, 0.9, 0.3), cf * at(0, 1.5 + i * 1.08, -1.5), rgb(255, 104, 92), nil, DECOR)
+			add(parent, "B", V(3, 0.3, 0.3), cf * at(0, 1.6 + i * 1.08, -1.75), C.concrete, M.Metal, DECOR)
+		end
+		add(parent, "B", V(7.3, 0.5, 3.3), cf * at(0, 5.8, 0), C.dark, M.Metal)
+		for _, x in { -2.8, 2.8 } do
+			add(parent, "C", V(0.6, 1.1, 1.1), cf * at(x, 0.55, 0), C.rubber, M.Rubber, DECOR)
+		end
+	end)
+end
+local function monitor(outer, cf: CFrame, text: string, glow: Color3)
+	prop(outer, "monitor", cf, 1, nil, function(parent)
+		tube(parent, 0.4, 5, cf * at(0, 2.5, 0.4), C.dark, M.Metal)
+		add(parent, "T", V(3, 0.6, 3), cf * at(0, 0.3, 0.4), C.dark, M.Metal)
+		add(parent, "B", V(7, 4.6, 0.7), cf * at(0, 6.4, 0), C.navy)
+		local screen = add(parent, "B", V(6.3, 3.9, 0.2), cf * at(0, 6.4, -0.38), rgb(20, 30, 50), nil, DECOR)
+		sign(screen, text, glow, rgb(10, 16, 30))
+	end)
 end
 
 ---------------------------------------------------------------- lighting
 
 function MapBuilder.lighting()
 	local L = Lighting :: any
-	L.ClockTime = 14.2
-	L.GeographicLatitude = 28
-	L.Brightness = 2.6
-	L.ExposureCompensation = 0.12
-	L.Ambient = rgb(112, 122, 142)
-	L.OutdoorAmbient = rgb(142, 152, 172)
-	L.ColorShift_Top = rgb(255, 238, 208)
-	L.EnvironmentDiffuseScale = 0.75
-	L.EnvironmentSpecularScale = 0.85
-	L.ShadowSoftness = 0.25
+	-- Newer switches first; an older Studio simply keeps its defaults.
+	for name, value in { LightingStyle = "Realistic", PrioritizeLightingQuality = true } do
+		pcall(function()
+			L[name] = if name == "LightingStyle" then (Enum :: any).LightingStyle[value] else value
+		end)
+	end
+	-- Late afternoon: long soft shadows and a warm key light against a cool sky.
+	L.ClockTime = 15.6
+	L.GeographicLatitude = 34
+	L.Brightness = 3
+	L.ExposureCompensation = 0.05
+	L.Ambient = rgb(84, 92, 112)
+	L.OutdoorAmbient = rgb(118, 130, 156)
+	L.ColorShift_Top = rgb(255, 228, 186)
+	L.EnvironmentDiffuseScale = 1
+	L.EnvironmentSpecularScale = 1
+	L.ShadowSoftness = 0.18
 	local function effect(class: string, props)
 		local x = Instance.new(class :: any) :: any
 		for key, value in props do
@@ -245,14 +340,16 @@ function MapBuilder.lighting()
 		x.Name = "Forge" .. class
 		x.Parent = Lighting
 	end
-	effect("Atmosphere", { Density = 0.27, Offset = 0.2, Color = rgb(208, 228, 250), Decay = rgb(120, 160, 214), Glare = 0.2, Haze = 1.1 })
-	effect("BloomEffect", { Intensity = 0.55, Size = 26, Threshold = 1.7 })
-	effect("SunRaysEffect", { Intensity = 0.07, Spread = 0.7 })
-	effect("ColorCorrectionEffect", { Brightness = 0.02, Contrast = 0.1, Saturation = 0.18, TintColor = rgb(255, 252, 246) })
+	effect("Atmosphere", { Density = 0.3, Offset = 0.12, Color = rgb(206, 222, 244), Decay = rgb(126, 150, 196), Glare = 0.35, Haze = 1.4 })
+	effect("BloomEffect", { Intensity = 0.7, Size = 30, Threshold = 1.5 })
+	effect("SunRaysEffect", { Intensity = 0.09, Spread = 0.8 })
+	effect("ColorCorrectionEffect", { Brightness = 0.01, Contrast = 0.14, Saturation = 0.12, TintColor = rgb(255, 250, 242) })
+	-- Blurs only the far horizon, like a real lens. The client turns it off for fast graphics.
+	effect("DepthOfFieldEffect", { FarIntensity = 0.16, NearIntensity = 0, FocusDistance = 90, InFocusRadius = 170 })
 	local clouds = Instance.new("Clouds")
-	clouds.Cover = 0.58
-	clouds.Density = 0.55
-	clouds.Color = rgb(255, 255, 255)
+	clouds.Cover = 0.56
+	clouds.Density = 0.62
+	clouds.Color = rgb(255, 250, 244)
 	clouds.Parent = workspace.Terrain
 end
 
@@ -695,7 +792,10 @@ function MapBuilder.bay(n: number)
 		barrel(m, cf * at(25 + (i % 2) * 2.4, 0.7, -23 + i * 2.6), ({ C.blue, C.red, C.yellow })[i + 1])
 	end
 	for i = 0, 2 do -- tyre stack
-		add(m, "R", V(1.3, 4.4, 4.4), cf * at(-15, 1.4 + i * 1.3, 21) * UP, C.rubber, M.Rubber, DECOR)
+		tyre(m, cf * at(-15, 0.75 + i * 1.36, 21), 1)
+	end
+	for _, x in { -11, -8, 26 } do
+		cone(m, cf * at(x, 0.75, -24), 1)
 	end
 	add(m, "B", V(16, 0.7, 4), cf * at(10, 4.6, 22.6), C.wood, M.WoodPlanks)
 	for _, x in { 3, 17 } do
@@ -734,31 +834,35 @@ end
 
 local builders = {}
 
-local function car(f, cf: CFrame, tint: Color3, solid: boolean)
-	local x = { solid = solid }
-	add(f, "B", V(4.6, 1.5, 9.6), cf * at(0, 1.4, 0), tint, nil, x)
-	add(f, "T", V(4.2, 1.7, 5.4), cf * at(0, 2.9, 0.5), rgb(44, 56, 74), M.Glass, DECOR)
-	add(f, "B", V(3.1, 0.34, 3.6), cf * at(0, 3.75, 0.5), tint, nil, DECOR)
-	for _, s in { -1, 1 } do
-		for _, z in { -2.9, 2.9 } do
-			add(f, "C", V(0.8, 1.9, 1.9), cf * at(s * 2.1, 0.95, z), C.rubber, M.Rubber, DECOR)
-			add(f, "C", V(0.86, 1, 1), cf * at(s * 2.1, 0.95, z), C.steel, M.Metal, DECOR)
+local function car(outer, cf: CFrame, tint: Color3, solid: boolean)
+	prop(outer, "car", cf, 1, tint, function(f)
+		local x = { solid = solid }
+		add(f, "B", V(4.6, 1.5, 9.6), cf * at(0, 1.4, 0), tint, nil, x)
+		add(f, "T", V(4.2, 1.7, 5.4), cf * at(0, 2.9, 0.5), rgb(44, 56, 74), M.Glass, DECOR)
+		add(f, "B", V(3.1, 0.34, 3.6), cf * at(0, 3.75, 0.5), tint, nil, DECOR)
+		for _, s in { -1, 1 } do
+			for _, z in { -2.9, 2.9 } do
+				add(f, "C", V(0.8, 1.9, 1.9), cf * at(s * 2.1, 0.95, z), C.rubber, M.Rubber, DECOR)
+				add(f, "C", V(0.86, 1, 1), cf * at(s * 2.1, 0.95, z), C.steel, M.Metal, DECOR)
+			end
+			add(f, "B", V(0.9, 0.5, 0.3), cf * at(s * 1.6, 1.6, -4.8), rgb(255, 240, 200), M.Neon, DECOR)
 		end
-		add(f, "B", V(0.9, 0.5, 0.3), cf * at(s * 1.6, 1.6, -4.8), rgb(255, 240, 200), M.Neon, DECOR)
-	end
-	add(f, "B", V(4.7, 0.5, 0.5), cf * at(0, 0.95, -4.8), C.steel, M.Metal, DECOR)
+		add(f, "B", V(4.7, 0.5, 0.5), cf * at(0, 0.95, -4.8), C.steel, M.Metal, DECOR)
+	end)
 end
 
-local function container(f, cf: CFrame, tint: Color3)
-	add(f, "B", V(16, 6.6, 6.6), cf * at(0, 3.3, 0), tint, M.Metal)
-	for i = -6, 6 do
-		for _, s in { -1, 1 } do
-			add(f, "B", V(0.5, 5.6, 0.34), cf * at(i * 1.15, 3.3, s * 3.35), tint:Lerp(Color3.new(), 0.16), M.Metal, DECOR)
+local function container(outer, cf: CFrame, tint: Color3)
+	prop(outer, "container", cf, 1, tint, function(f)
+		add(f, "B", V(16, 6.6, 6.6), cf * at(0, 3.3, 0), tint, M.Metal)
+		for i = -6, 6 do
+			for _, s in { -1, 1 } do
+				add(f, "B", V(0.5, 5.6, 0.34), cf * at(i * 1.15, 3.3, s * 3.35), tint:Lerp(Color3.new(), 0.16), M.Metal, DECOR)
+			end
 		end
-	end
-	for _, y in { 0.4, 6.3 } do
-		add(f, "B", V(16.4, 0.7, 7), cf * at(0, y, 0), tint:Lerp(Color3.new(1, 1, 1), 0.2), M.Metal, DECOR)
-	end
+		for _, y in { 0.4, 6.3 } do
+			add(f, "B", V(16.4, 0.7, 7), cf * at(0, y, 0), tint:Lerp(Color3.new(1, 1, 1), 0.2), M.Metal, DECOR)
+		end
+	end)
 end
 
 function builders.Scrapyard(f, o: CFrame, size: number)
@@ -771,9 +875,8 @@ function builders.Scrapyard(f, o: CFrame, size: number)
 		car(f, o * at(-20 * s, 3.9, 16 * s) * turn(0, -12, 4), C.pink, true)
 		car(f, o * at(6 * s, 0, 32 * s) * turn(0, 70, 0), C.green, true)
 		for i = 0, 3 do
-			add(f, "R", V(1.2, 4, 4), o * at(-37 * s, 0.6 + i * 1.2, -8 * s) * UP, C.rubber, M.Rubber, DECOR)
+			tyre(f, o * at(-37 * s, i * 1.36, -8 * s), 1)
 		end
-		add(f, "B", V(3.6, 4.8, 3.6), o * at(-37 * s, 2.4, -8 * s), C.rubber, nil, { Transparency = 1 })
 		barrel(f, o * at(36 * s, 0, -14 * s), C.red)
 		barrel(f, o * at(39 * s, 0, -12 * s), C.blue)
 	end
@@ -804,11 +907,13 @@ function builders.Foundry(f, o: CFrame, size: number)
 			add(f, "B", V(0.4, 2.8, 0.6), o * at(i * 5, 2.3, 28 * s - 7.3 * s), C.dark, M.Metal, DECOR)
 		end
 		add(f, "W", V(14, 5, 12), o * at(19 * s, 2.5, 28 * s) * turn(0, -90 * s, 0), C.steel, M.DiamondPlate)
-		-- Hanging crucible on a pillar
-		add(f, "B", V(6, 16, 6), o * at(-30 * s, 8, 16 * s) * turn(0, 45, 0), rgb(126, 72, 62), M.Brick)
-		add(f, "T", V(8, 2.4, 8), o * at(-30 * s, 1.2, 16 * s) * turn(0, 45, 0), C.dark, M.Metal, DECOR)
-		add(f, "T", V(8.4, 5, 8.4), o * at(-30 * s, 18, 16 * s) * turn(180, 45, 0), C.dark, M.Metal, DECOR)
-		light(tube(f, 3.6, 0.4, o * at(-30 * s, 20.4, 16 * s), rgb(255, 140, 40), M.Neon, DECOR), rgb(255, 140, 60), 30, 1.6)
+		-- Crucible on a pillar
+		prop(f, "crucible", o * at(-30 * s, 0, 16 * s) * turn(0, 45, 0), 1, nil, function(p)
+			local base = o * at(-30 * s, 0, 16 * s) * turn(0, 45, 0)
+			add(p, "B", V(6, 16, 6), base * at(0, 8, 0), rgb(126, 72, 62), M.Brick)
+			add(p, "T", V(8.4, 5, 8.4), base * at(0, 18, 0) * turn(180, 0, 0), C.dark, M.Metal, DECOR)
+		end)
+		light(tube(f, 3.7, 0.4, o * at(-30 * s, 20, 16 * s), rgb(255, 140, 40), M.Neon, DECOR), rgb(255, 140, 60), 30, 1.6)
 		for i = 0, 2 do
 			add(f, "C", V(30, 1.6, 1.6), o * at(33 * s, 1 + i * 1.9, -36 * s), ({ C.red, C.steel, C.yellow })[i + 1], M.Metal, DECOR)
 		end
@@ -824,10 +929,12 @@ function builders.Cryo(f, o: CFrame, size: number)
 		local a = i / 8 * math.pi * 2
 		local r = if i % 2 == 0 then 20 else 36
 		local cf = o * at(math.cos(a) * r, 0, math.sin(a) * r) * turn(0, i * 27, 0)
-		add(f, "T", V(5.6, 17, 5.6), cf * at(0, 8.4, 0), rgb(134, 218, 250), M.Ice, { Reflectance = 0.12 })
-		add(f, "T", V(3, 10, 3), cf * at(3, 4.4, 0.6) * turn(0, 30, -17), rgb(178, 236, 255), M.Ice, DECOR)
-		add(f, "T", V(2.6, 7, 2.6), cf * at(-2.8, 3, -1) * turn(12, 10, 20), rgb(198, 242, 255), M.Ice, DECOR)
-		add(f, "E", V(11, 3, 10), cf * at(0, 0.2, 0), rgb(250, 253, 255), M.Snow, DECOR)
+		prop(f, "iceShard", cf, 1, nil, function(p)
+			add(p, "T", V(5.6, 17, 5.6), cf * at(0, 8.4, 0), rgb(134, 218, 250), M.Ice, { Reflectance = 0.12 })
+			add(p, "T", V(3, 10, 3), cf * at(3, 4.4, 0.6) * turn(0, 30, -17), rgb(178, 236, 255), M.Ice, DECOR)
+			add(p, "T", V(2.6, 7, 2.6), cf * at(-2.8, 3, -1) * turn(12, 10, 20), rgb(198, 242, 255), M.Ice, DECOR)
+			add(p, "E", V(11, 3, 10), cf * at(0, 0.2, 0), rgb(250, 253, 255), M.Snow, DECOR)
+		end)
 	end
 	add(f, "B", V(12, 4, 12), o * at(0, 2, 0) * turn(0, 45, 0), rgb(176, 228, 250), M.Glacier)
 	add(f, "E", V(15, 3, 15), o * at(0, 4, 0), rgb(250, 253, 255), M.Snow, DECOR)
@@ -864,9 +971,6 @@ function builders.Orbital(f, o: CFrame, size: number)
 	return rgb(160, 124, 255)
 end
 
-local SHIRTS = { C.red, C.blue, C.yellow, C.green, C.purple, C.orange, C.pink, C.white, C.teal }
-local SKIN = { rgb(255, 214, 178), rgb(224, 172, 128), rgb(168, 112, 76), rgb(112, 74, 52), rgb(255, 204, 60) }
-
 -- Returns { folder, floorY, spawns = { CFrame, CFrame } }
 function MapBuilder.arena(definition, slot: number)
 	local origin = V((slot - 1) * Config.Match.ArenaSpacing, Config.Match.ArenaHeight, 1500)
@@ -877,6 +981,17 @@ function MapBuilder.arena(definition, slot: number)
 	local glow = builders[definition.id](folder, o, size)
 	local half = size / 2
 	local rng = Random.new(slot * 13 + size)
+	-- Loose clutter near the walls for robots and blasts to throw around
+	for i = 0, 7 do
+		local spot = o * CFrame.Angles(0, i / 8 * math.pi * 2 + 0.2, 0) * at(rng:NextNumber(-5, 5), 0.1, -(half - 9)) * turn(0, rng:NextNumber(0, 360), 0)
+		if i % 4 == 0 then
+			crate(folder, spot, 0.8, glow)
+		elseif i % 4 == 2 then
+			cone(folder, spot, 0.9)
+		else
+			barrel(folder, spot, if i % 4 == 1 then C.red else C.steel, 0.8)
+		end
+	end
 	add(folder, "B", V(size + 74, 6, size + 74), o * at(0, -5.2, 0), C.navy, M.Concrete)
 
 	for i = 0, 3 do
@@ -893,22 +1008,12 @@ function MapBuilder.arena(definition, slot: number)
 		add(folder, "B", V(size, 90, 2), side * at(0, 45, -half - 1.5), glow, M.SmoothPlastic, { Transparency = 1, CastShadow = false })
 		-- Stands with a crowd
 		for tier = 0, 3 do
-			add(folder, "B", V(size + 8 + tier * 12, 3, 6), side * at(0, 3 + tier * 3, -half - 6 - tier * 6), if tier % 2 == 0 then rgb(96, 110, 150) else rgb(78, 90, 128), nil, DECOR)
-			local seats = 15 + tier
-			for k = 1, seats do
-				if rng:NextNumber() < 0.86 then
-					local x = (k - (seats + 1) / 2) * ((size + tier * 10) / seats) + rng:NextNumber(-0.7, 0.7)
-					local cf = side * at(x, 4.5 + tier * 3, -half - 6 - tier * 6) * turn(0, 180, 0)
-					local fan = Instance.new("Model")
-					fan.Name = "Fan"
-					local body = add(fan, "B", V(1.3, 1.5, 0.8), cf * at(0, 0.75, 0), SHIRTS[rng:NextInteger(1, #SHIRTS)], nil, { solid = false, CastShadow = false })
-					add(fan, "S", V(1.05, 1.05, 1.05), cf * at(0, 2, 0), SKIN[rng:NextInteger(1, #SKIN)], nil, { solid = false, CastShadow = false })
-					fan.PrimaryPart = body
-					fan:SetAttribute("Home", cf)
-					fan.Parent = folder
-					CollectionService:AddTag(fan, "Fan")
-				end
-			end
+			local stand = add(folder, "B", V(size + 8 + tier * 12, 3, 6), side * at(0, 3 + tier * 3, -half - 6 - tier * 6), if tier % 2 == 0 then rgb(96, 110, 150) else rgb(78, 90, 128), nil, DECOR)
+			-- The crowd itself is drawn by each player's device (see World), so it costs no network.
+			stand:SetAttribute("Seats", 15 + tier)
+			stand:SetAttribute("Width", size + tier * 10)
+			stand:SetAttribute("Seed", i * 4 + tier + 1)
+			CollectionService:AddTag(stand, "Stand")
 		end
 		add(folder, "B", V(size + 58, 22, 2), side * at(0, 8, -half - 29), rgb(62, 72, 108), nil, DECOR)
 		add(folder, "B", V(size + 60, 1.4, 3), side * at(0, 19.4, -half - 29), glow, nil, DECOR)

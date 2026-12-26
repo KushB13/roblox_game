@@ -283,15 +283,7 @@ function RobotService.statue()
 	local scale = 1.7
 	local model = RobotBuilder.create({ equipped = equipped, parts = owned, paint = { primary = 1, secondary = 1, glow = 1 }, loadout = {}, upgrades = {} }, "Statue", scale)
 	local root = model.PrimaryPart :: BasePart
-	for _, part in model:GetDescendants() do
-		if part:IsA("BasePart") and part ~= root and part.Transparency < 0.9 then
-			local dark = part:GetAttribute("Role") == "D" or part:GetAttribute("Role") == "K"
-			part.Material = Enum.Material.Metal
-			part.Reflectance = 0.12
-			part.Color = if dark then Color3.fromRGB(176, 118, 36) else Color3.fromRGB(255, 200, 70)
-			part.Transparency = 0
-		end
-	end
+	model:SetAttribute("Gold", true)
 	model:PivotTo(MapBuilder.StatueFrame * CFrame.new(0, RobotBuilder.FootOffset * scale, 0))
 	root.Anchored = true
 	model.Parent = workspace:FindFirstChild("Hub")

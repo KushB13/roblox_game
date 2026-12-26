@@ -59,7 +59,7 @@ function Logic.newProfile()
 		challenges = { day = 0, list = {} },
 		daily = { lastDay = 0, streak = 0 },
 		recent = { day = 0, foes = {}, botHits = 0 },
-		settings = { firstPerson = true, shake = true, sound = true, sensitivity = 1 },
+		settings = { firstPerson = true, shake = true, sound = true, music = true, fast = false, sensitivity = 1, tutorial = 1 },
 	}
 end
 
@@ -164,6 +164,10 @@ function Logic.sanitize(raw)
 		end
 	end
 	p.settings.sensitivity = number(p.settings.sensitivity, 1, 0.2, 3)
+	p.settings.tutorial = number(p.settings.tutorial, 1, 0, 99) // 1
+	if type(s.tutorial) ~= "number" and p.xp > 0 then
+		p.settings.tutorial = 0 -- pilots from before the tutorial existed do not need it
+	end
 	return p
 end
 
@@ -568,6 +572,8 @@ function Logic.setSetting(p, name, value)
 	end
 	if name == "sensitivity" then
 		value = number(value, 1, 0.2, 3)
+	elseif name == "tutorial" then
+		value = number(value, 1, 0, 99) // 1
 	end
 	p.settings[name] = value
 	return true, ""

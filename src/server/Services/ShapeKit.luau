@@ -1,9 +1,19 @@
--- Carves the bevelled shape kit once per server. See Shapes for how it is used.
+--[[
+	Carves the bevelled shape kit once per server. See Shapes for how it is used.
+	This is the fallback: when the game may build meshes from code, players' devices make far
+	better models themselves (see MeshBaker) and nothing is carved here.
+]]
+local AssetService = game:GetService("AssetService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shapes = require(ReplicatedStorage.Shared.Shapes)
 local PartVisuals = require(ReplicatedStorage.Shared.PartVisuals)
 
 local ShapeKit = { ready = false }
+
+-- Can this game make meshes from code? Published games need "Allow Mesh / Image APIs" switched on.
+ShapeKit.meshes = pcall(function()
+	(AssetService:CreateEditableMesh() :: any):Destroy()
+end)
 
 local folder = Instance.new("Folder")
 folder.Name = "ShapeKit"
@@ -126,6 +136,10 @@ end
 
 -- Everything the robots need, before the first one is built.
 function ShapeKit.prepareRobots()
+	if ShapeKit.meshes then
+		ShapeKit.ready = true
+		return
+	end
 	local names = { T = true, O = true, R = true, H = true }
 	for _, rows in PartVisuals do
 		for _, row in rows do
@@ -141,6 +155,9 @@ end
 
 -- Swaps finished scenery blocks for their bevelled versions.
 function ShapeKit.polish(parts: { BasePart })
+	if ShapeKit.meshes then
+		return
+	end
 	local names, keyed = {}, {}
 	for _, part in parts do
 		local key = Shapes.bevelKey(part.Size)

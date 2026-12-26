@@ -29,7 +29,21 @@ end
 local function both(...)
 	local rows = build(...)
 	for _, r in table.clone(rows) do
-		table.insert(rows, { r[1], r[2], r[3], r[4], r[5], -r[6], r[7], r[8], r[9] or 0, -(r[10] or 0), -(r[11] or 0) })
+		local args = r.args and table.clone(r.args)
+		if args then
+			args[1] = -args[1]
+		end
+		table.insert(rows, { r[1], r[2], r[3], r[4], r[5], -r[6], r[7], r[8], r[9] or 0, -(r[10] or 0), -(r[11] or 0), kind = r.kind, args = args })
+	end
+	return rows
+end
+
+-- Marks rows that together stand for one machine part. RobotMeshes replaces the whole group with
+-- a detailed mesh; the plain rows are only used where meshes cannot be made.
+local function group(kind, args, rows)
+	for i, row in rows do
+		row.kind = if i == 1 then kind else "skip"
+		row.args = if i == 1 then args else nil
 	end
 	return rows
 end
@@ -52,42 +66,42 @@ local function vent(x, y, z, w, h, count, glow)
 	for i = 1, count do
 		table.insert(rows, { "B", if glow then "G" else "A", w * 0.82, h / count * 0.42, 0.14, x, y + h * ((i - 0.5) / count - 0.5) * 0.88, z - (if z > 0 then -0.08 else 0.08), 20, 0, 0 })
 	end
-	return rows
+	return group("vent", { x, y, z, w, h, count, glow == true }, rows)
 end
 
 -- A big friendly lens: dark rim, glowing iris, bright glint.
 local function eye(x, y, z, d)
-	return {
+	return group("eye", { x, y, z, d }, {
 		{ "C", "D", d * 0.5, d * 1.3, d * 1.3, x, y, z, 0, 90, 0 },
 		{ "R", "A", d * 0.3, d * 1.42, d * 1.42, x, y, z - d * 0.18, 0, 90, 0 },
 		{ "E", "G", d, d, d * 0.55, x, y, z - d * 0.2 },
 		{ "E", "N", d * 0.26, d * 0.26, d * 0.14, x + d * 0.2, y + d * 0.22, z - d * 0.44 },
-	}
+	})
 end
 
 -- Vertical piston: dark sleeve with a bright rod.
 local function piston(x, y, z, length, d)
-	return {
+	return group("piston", { x, y, z, length, d }, {
 		{ "C", "D", length * 0.55, d, d, x, y + length * 0.22, z, 0, 0, 90 },
 		{ "C", "A", length, d * 0.55, d * 0.55, x, y, z, 0, 0, 90 },
-	}
+	})
 end
 
 -- Neck and collar shared by every head.
-local NECK = {
+local NECK = group("neck", { 0 }, {
 	{ "C", "K", 0.7, 1, 1, 0, -0.05, 0.05, 0, 0, 90 },
 	{ "C", "A", 0.16, 1.25, 1.25, 0, -0.08, 0.05, 0, 0, 90 },
-}
+})
 -- Hips, waist and shoulder axle shared by every chassis.
-local FRAME = {
+local FRAME = group("frame", { 0 }, {
 	{ "C", "K", 0.8, 1.7, 1.7, 0, -1.25, 0, 0, 0, 90 },
 	{ "B", "D", 2.5, 0.65, 1.5, 0, -1.65, 0 },
 	{ "H", "A", 2.85, 0.8, 0.8, 0, -1.6, 0 },
 	{ "C", "D", 4, 0.85, 0.85, 0, 0.95, 0 },
-}
-local SHOULDER = { { "C", "D", 0.5, 1, 1, -0.05, 0, 0 }, { "H", "A", 0.3, 0.6, 0.6, 0.95, 0, 0 } }
+})
+local SHOULDER = group("shoulder", { 0 }, { { "C", "D", 0.5, 1, 1, -0.05, 0, 0 }, { "H", "A", 0.3, 0.6, 0.6, 0.95, 0, 0 } })
 -- Elbow axle and a three-fingered hand.
-local HAND = {
+local HAND = group("hand", { 0 }, {
 	{ "C", "K", 1, 0.62, 0.62, 0.35, -1.45, 0 },
 	{ "H", "A", 1.12, 0.34, 0.34, 0.35, -1.45, 0 },
 	{ "B", "D", 0.8, 0.5, 0.75, 0.35, -2.75, 0 },
@@ -95,9 +109,9 @@ local HAND = {
 	{ "B", "A", 0.2, 0.68, 0.28, 0.35, -3.2, -0.22 },
 	{ "B", "A", 0.2, 0.62, 0.28, 0.68, -3.15, -0.18, 0, 0, -6 },
 	{ "B", "A", 0.24, 0.52, 0.28, 0.35, -3.05, 0.36, -18, 0, 0 },
-}
-local HIP = { { "S", "D", 1.05, 1.05, 1.05, 0, 0, 0 }, { "H", "A", 1.25, 0.5, 0.5, 0, 0, 0 } }
-local KNEE = { { "C", "K", 1.05, 0.68, 0.68, 0, -1.45, 0 }, { "H", "A", 1.2, 0.36, 0.36, 0, -1.45, 0 } }
+})
+local HIP = group("hip", { 0 }, { { "S", "D", 1.05, 1.05, 1.05, 0, 0, 0 }, { "H", "A", 1.25, 0.5, 0.5, 0, 0, 0 } })
+local KNEE = group("knee", { 0 }, { { "C", "K", 1.05, 0.68, 0.68, 0, -1.45, 0 }, { "H", "A", 1.2, 0.36, 0.36, 0, -1.45, 0 } })
 
 return {
 	---------------------------------------------------------------- HEADS

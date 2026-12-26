@@ -407,8 +407,120 @@ function methods.Play(self)
 		play()
 	end
 end
-for _, n in { "SetNetworkOwner", "Stop", "Emit", "BreakJoints", "Cancel", "ChangeState", "SetStateEnabled", "CaptureFocus" } do
+for _, n in { "ApplyImpulse", "ApplyImpulseAtPosition", "ApplyAngularImpulse", "SetNetworkOwner", "Stop", "Emit", "BreakJoints", "Cancel", "ChangeState", "SetStateEnabled", "CaptureFocus" } do
 	methods[n] = function() end
+end
+
+-- Tags work through the instance and through CollectionService (see the service below).
+local function tagged(self, tag)
+	tags[tag] = tags[tag] or {}
+	tags[tag][self] = true
+	if Mock.tagSignals[tag] then
+		Mock.tagSignals[tag]:Fire(self)
+	end
+end
+function methods.AddTag(self, a, b)
+	if b then
+		tagged(a, b)
+	else
+		tagged(self, a)
+	end
+end
+function methods.HasTag(self, a, b)
+	local x, tag = if b then a else self, b or a
+	return tags[tag] ~= nil and tags[tag][x] == true
+end
+
+---------------------------------------------------------------- meshes from code
+
+-- Enum items that Lune's copy of the API does not know yet.
+local NEW_ENUMS = {
+	MeshAttribute = { "Vertex", "Normal", "UV", "Color", "Face" },
+	CreateContentResult = { "Success", "Failed" },
+	LightingStyle = { "Realistic", "Soft" },
+	BulkMoveMode = { "FireAllEvents", "FireCFrameChanged" },
+}
+local newEnums = {}
+for name, items in NEW_ENUMS do
+	newEnums[name] = {}
+	for _, item in items do
+		newEnums[name][item] = { Name = item, EnumType = name }
+	end
+end
+local EnumMock = setmetatable({}, {
+	__index = function(_, key)
+		return newEnums[key] or roblox.Enum[key]
+	end,
+})
+
+-- Follows the documented limits, so geometry that Roblox would refuse fails here too.
+local MAX_VERTICES, MAX_FACES, MAX_OPEN = 60000, 20000, 8
+Mock.openMeshes, Mock.bakedTriangles = 0, 0
+local function editableMesh()
+	Mock.openMeshes += 1
+	local mesh = { values = {}, kinds = {}, faces = {}, vertices = 0 }
+	local WANT = { Vertex = "Vector3", Normal = "Vector3", UV = "Vector2", Color = "Color3" }
+	function mesh:BatchAdd(attribute, data, alphas)
+		assert(not mesh.gone, "mesh was destroyed")
+		local kind, ids = attribute.Name, table.create(#data)
+		if kind == "Color" then
+			assert(alphas and #alphas == #data, "colours need one alpha each")
+		end
+		for i, value in data do
+			local id = #mesh.kinds + 1
+			mesh.kinds[id] = kind
+			if kind == "Face" then
+				assert(#value == 3 and value[1] ~= value[2] and value[2] ~= value[3] and value[1] ~= value[3], "a face needs three different vertices")
+				for _, v in value do
+					assert(mesh.kinds[v] == "Vertex", "faces are made of vertices")
+				end
+				table.insert(mesh.faces, id)
+				mesh.values[id] = { v = value }
+			else
+				assert(typeof(value) == WANT[kind], `{kind} wants {WANT[kind]}`)
+				if kind ~= "Color" then
+					assert(value.Magnitude == value.Magnitude and value.Magnitude < 1e5, `bad {kind}`)
+				end
+				mesh.vertices += if kind == "Vertex" then 1 else 0
+				mesh.values[id] = value
+			end
+			ids[i] = id
+		end
+		assert(mesh.vertices <= MAX_VERTICES and #mesh.faces <= MAX_FACES, `mesh too big: {mesh.vertices} vertices, {#mesh.faces} faces`)
+		return ids
+	end
+	function mesh:BatchSetFaceAttributes(ids, corners)
+		assert(#ids == #corners, "one entry per face")
+		local kind = mesh.kinds[corners[1][1]]
+		for i, id in ids do
+			for _, c in corners[i] do
+				assert(mesh.kinds[c] == kind, "mixed attributes")
+			end
+			mesh.values[id][kind] = corners[i]
+		end
+	end
+	function mesh:Destroy()
+		if not mesh.gone then
+			mesh.gone = true
+			Mock.openMeshes -= 1
+		end
+	end
+	return mesh
+end
+local function meshPart(content)
+	local mesh = content.mesh
+	local low, high = V3.one * math.huge, V3.one * -math.huge
+	for id, kind in mesh.kinds do
+		if kind == "Vertex" then
+			low, high = low:Min(mesh.values[id]), high:Max(mesh.values[id])
+		end
+	end
+	Mock.bakedTriangles += #mesh.faces
+	local part = create("MeshPart")
+	part.Size = high - low
+	assert(((high + low) / 2).Magnitude < 1e-3, "meshes must be centred, or the part would shift")
+	raw[part].props.mesh = mesh
+	return part
 end
 
 ---------------------------------------------------------------- services
@@ -503,11 +615,9 @@ function Mock.world(options)
 		end,
 	})
 	prop("CollectionService", {
-		AddTag = function(_, x, tag)
-			tags[tag] = tags[tag] or {}
-			tags[tag][x] = true
-			if Mock.tagSignals[tag] then
-				Mock.tagSignals[tag]:Fire(x)
+		RemoveTag = function(_, x, tag)
+			if tags[tag] then
+				tags[tag][x] = nil
 			end
 		end,
 		GetTagged = function(_, tag)
@@ -525,6 +635,21 @@ function Mock.world(options)
 			return newSignal()
 		end,
 	})
+	-- options.noMeshes acts like a published game without "Allow Mesh / Image APIs".
+	prop("AssetService", {
+		CreateEditableMesh = function()
+			assert(not options.noMeshes, "mesh APIs are not allowed here")
+			return if Mock.openMeshes < MAX_OPEN then editableMesh() else nil
+		end,
+		CreateDataModelContentAsync = function(_, content)
+			task.wait(0)
+			return newEnums.CreateContentResult.Success, content
+		end,
+		CreateMeshPartAsync = function(_, content)
+			return meshPart(content)
+		end,
+	})
+	prop("PhysicsService", { RegisterCollisionGroup = function() end, CollisionGroupSetCollidable = function() end })
 	prop("TweenService", {
 		Create = function(_, x, _, goal)
 			local tween = create("Tween")
@@ -634,6 +759,12 @@ function Mock.world(options)
 	raw[workspace].props.GetServerTimeNow = function()
 		return os.time()
 	end
+	raw[workspace].props.BulkMoveTo = function(_, parts, frames)
+		assert(#parts == #frames, "one frame per part")
+		for i, part in parts do
+			part.CFrame = frames[i]
+		end
+	end
 	raw[workspace].props.Gravity = 196.2
 	local camera = create("Camera", "Camera")
 	raw[camera].props.ViewportPointToRay = function()
@@ -698,12 +829,16 @@ function Mock.world(options)
 			return chunk()
 		end
 		vm.run = run
-		for _, n in { "Vector3", "Vector2", "CFrame", "Color3", "UDim", "UDim2", "Enum", "BrickColor", "NumberRange", "NumberSequence", "NumberSequenceKeypoint", "ColorSequence", "ColorSequenceKeypoint", "Ray", "Rect", "Font" } do
+		for _, n in { "Vector3", "Vector2", "CFrame", "Color3", "UDim", "UDim2", "Enum", "BrickColor", "NumberRange", "NumberSequence", "NumberSequenceKeypoint", "ColorSequence", "ColorSequenceKeypoint", "Ray", "Rect", "Font", "PhysicalProperties" } do
 			env[n] = roblox[n]
 		end
 		for n, v in { math = math, string = string, table = table, coroutine = coroutine, bit32 = bit32, utf8 = utf8, buffer = buffer, debug = debug, pairs = pairs, ipairs = ipairs, next = next, pcall = pcall, xpcall = xpcall, error = error, assert = assert, tostring = tostring, tonumber = tonumber, type = type, select = select, setmetatable = setmetatable, getmetatable = getmetatable, rawget = rawget, rawset = rawset, print = print, unpack = unpack } do
 			env[n] = v
 		end
+		env.Enum = EnumMock
+		env.Content = { fromObject = function(mesh)
+			return { mesh = mesh }
+		end }
 		env.TweenInfo = { new = function(...)
 			return { ... }
 		end }

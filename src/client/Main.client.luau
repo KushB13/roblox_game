@@ -14,6 +14,9 @@ local Hud = require(script.Parent.UI.Hud)
 local RobotMenu = require(script.Parent.UI.RobotMenu)
 local Showcase = require(script.Parent.Showcase)
 local World = require(script.Parent.World)
+local Skins = require(script.Parent.Skins)
+local Scenery = require(script.Parent.Scenery)
+local Forge = require(ReplicatedStorage.Shared.MeshForge)
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -36,12 +39,17 @@ pcall(function()
 	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
 end)
 
+-- Phones get lighter models: fewer sides, no tiny bolts.
+Forge.fine = not game:GetService("UserInputService").TouchEnabled
+Skins.onDressed = Effects.dressed
+Skins.start()
 RobotAnimator.start()
 CameraController.start()
 Effects.start()
 CombatController.start()
 Showcase.start()
 World.start()
+Scenery.start()
 Menu.start()
 Hud.start()
 RobotMenu.start()
