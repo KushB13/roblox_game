@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trusted House Cleaning Services McKinney</title>
+<meta name="description" content="House and office cleaning in McKinney, TX. Weekly, biweekly or one-time visits. Open every day, 7 AM to 11 PM. Call or text 214-432-8980.">
+<meta name="theme-color" content="#ffce2e">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"HouseCleaningService","name":"Trusted House Cleaning Services McKinney","telephone":"+1-214-432-8980","address":{"@type":"PostalAddress","streetAddress":"1530 Independence Pkwy","addressLocality":"McKinney","addressRegion":"TX","postalCode":"75072","addressCountry":"US"},"areaServed":["McKinney","Stonebridge Ranch","Craig Ranch","Tucker Hill"],"openingHours":"Mo-Su 07:00-23:00"}
+</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#quote">Skip to the quote form</a>
+<canvas id="stage" aria-hidden="true"></canvas>
+
+<header class="top">
+  <a class="brand" href="#top">Trusted House Cleaning <span>Services McKinney</span></a>
+  <nav aria-label="Main">
+    <a class="hide-s" href="#standard">Services</a>
+    <a class="hide-s" href="#visit">Your visit</a>
+    <a class="hide-s" href="#reviews">Reviews</a>
+    <a class="btn" href="tel:+12144328980">214-432-8980</a>
+  </nav>
+</header>
+
+<aside class="plan" id="plan" aria-label="Rooms cleaned">
+  <div class="roof" aria-hidden="true"></div>
+  <div class="cells" id="cells"></div>
+  <p id="score" role="status">0% clean</p>
+</aside>
+
+<main>
+  <section class="stop hero" id="top" data-stop="hero">
+    <div>
+      <h1><span>This house is filthy.</span> <span>Go on, wipe it.</span></h1>
+      <p class="lead">We clean homes and small offices across McKinney, right down to the baseboards. Try it here, then let us do yours.</p>
+      <p class="row"><a class="btn" href="#quote">Get an estimate</a><button class="btn ghost" id="cleanAll" type="button">Clean the whole house</button></p>
+      <p class="hint" id="hint">Move the sponge over the house to clean it, or scroll to step inside.</p>
+    </div>
+  </section>
+
+  <div id="services"></div>
+
+  <div class="solid">
+    <section class="visit" id="visit">
+      <h2>We show up with everything. You don’t lift a finger.</h2>
+      <div class="visitgrid">
+        <ol class="steps">
+          <li><h3>Pick a rhythm</h3><p>Weekly plans, biweekly visits, or a single one-time clean.</p></li>
+          <li><h3>Get a text</h3><p>Your cleaners message you when they’re on the way.</p></li>
+          <li><h3>Caddy comes in</h3><p>We bring our own supplies, so there’s nothing to buy or leave out.</p></li>
+          <li><h3>Pets can stay</h3><p>We’re a pet-friendly crew. The cat keeps the sofa.</p></li>
+        </ol>
+        <div class="phone" role="img" aria-label="Sample text message: Hi! Your cleaning crew is on the way.">
+          <p class="to">Trusted House Cleaning</p>
+          <p class="them">Hi! Your cleaning crew is on the way.</p>
+          <p class="me">Great, door’s open. The cat is friendly.</p>
+          <p class="them">Perfect, see you both soon.</p>
+          <p class="note">Sample messages</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="reviews" id="reviews">
+      <div class="big"><strong>5.0</strong><span>stars on Google, from 10 reviews</span></div>
+      <div>
+        <h2>What customers bring up</h2>
+        <ul>
+          <li>Renovation dust gone, even behind the doors</li>
+          <li>Detailed deep cleans without having to ask twice</li>
+          <li>Strong results on deep office cleanings</li>
+          <li>Reasonable prices</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="areas">
+      <h2>Around the corner in McKinney</h2>
+      <p class="places">Stonebridge Ranch, Craig Ranch, Tucker Hill</p>
+      <p>We’re a local, women-owned crew, and we come to you. Not in one of these neighborhoods? Call and ask.</p>
+    </section>
+  </div>
+
+  <section class="stop quote" id="quote" data-stop="quote">
+    <form id="form" class="panel" autocomplete="on">
+      <h2>Tell us about your place</h2>
+      <fieldset><legend>What do you need?</legend><div class="chips" id="chips"></div></fieldset>
+      <div class="two">
+        <div class="step"><span id="lbed">Bedrooms</span><div><button type="button" data-step="beds" data-by="-1" aria-label="Fewer bedrooms">−</button><output id="beds" aria-labelledby="lbed">3</output><button type="button" data-step="beds" data-by="1" aria-label="More bedrooms">+</button></div></div>
+        <div class="step"><span id="lbath">Bathrooms</span><div><button type="button" data-step="baths" data-by="-1" aria-label="Fewer bathrooms">−</button><output id="baths" aria-labelledby="lbath">2</output><button type="button" data-step="baths" data-by="1" aria-label="More bathrooms">+</button></div></div>
+      </div>
+      <fieldset><legend>How often?</legend><div class="chips" id="often"></div></fieldset>
+      <div class="two">
+        <label>Your name<input id="name" name="name" autocomplete="name"></label>
+        <label>Best day or time<input id="when" name="when" placeholder="Friday morning"></label>
+      </div>
+      <label class="check"><input type="checkbox" id="pets"> I have pets</label>
+      <div class="msg"><p id="msg" aria-live="polite"></p></div>
+      <p class="row"><a class="btn" id="sms" href="sms:+12144328980">Text this to us</a><button class="btn ghost" type="button" id="copy">Copy message</button></p>
+      <p class="hint">Or call <a href="tel:+12144328980">214-432-8980</a>, any day from 7 AM to 11 PM.</p>
+    </form>
+  </section>
+</main>
+
+<footer>
+  <p class="fname">Trusted House Cleaning Services McKinney</p>
+  <p><a href="tel:+12144328980">214-432-8980</a><br>Every day, 7 AM to 11 PM</p>
+  <p>1530 Independence Pkwy<br>McKinney, TX 75072</p>
+  <p>Cleaning happens at your place.<br>There’s no service at this address.</p>
+</footer>
+<script src="dist/main.js"></script>
+</body>
+</html>

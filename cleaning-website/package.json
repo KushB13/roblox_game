@@ -1,0 +1,17 @@
+{
+  "name": "trusted-house-cleaning-website",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "esbuild src/main.js --bundle --format=iife --outfile=dist/main.js --servedir=. --serve=8080",
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "three": "^0.182.0"
+  },
+  "devDependencies": {
+    "@fontsource-variable/onest": "^6.0.0",
+    "@fontsource/bagel-fat-one": "^6.0.0",
+    "esbuild": "^0.28.2"
+  }
+}
