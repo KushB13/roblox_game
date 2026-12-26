@@ -16,6 +16,7 @@ local Showcase = require(script.Parent.Showcase)
 local World = require(script.Parent.World)
 local Skins = require(script.Parent.Skins)
 local Scenery = require(script.Parent.Scenery)
+local Music = require(script.Parent.Music)
 local Forge = require(ReplicatedStorage.Shared.MeshForge)
 
 local player = Players.LocalPlayer
@@ -53,6 +54,8 @@ Scenery.start()
 Menu.start()
 Hud.start()
 RobotMenu.start()
+Music.menuOpen = Menu.isOpen
+Music.start()
 RobotAnimator.onStep = Effects.step
 CombatController.menuOpen = Menu.isOpen
 CameraController.onFoot()
@@ -174,6 +177,7 @@ function handlers.matchEnd(result)
 	end
 	CombatController.stop()
 	World.cheer(8)
+	Music.sting(if result.outcome == "win" then "win" else "loss")
 	Hud.finish(result)
 end
 function handlers.returnToHub()

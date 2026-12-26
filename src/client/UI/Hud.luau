@@ -242,7 +242,9 @@ function Hud.start()
 			line("Rewards are lower because you have fought this pilot several times today.", 14, C.muted)
 		end
 		line("Heading back to the island...", 14, C.muted)
-		Sounds.play(if won then "win" else "bad")
+		if won then
+			Sounds.play("win")
+		end
 	end
 
 	function Hud.close()

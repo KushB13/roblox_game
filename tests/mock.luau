@@ -170,6 +170,7 @@ local function create(class, name)
 	if BASEPART[class] then
 		p.Size, p.CFrame, p.AssemblyLinearVelocity = V3.new(4, 1, 2), CF.new(), V3.zero
 		p.Color, p.Transparency = C3.new(1, 1, 1), 0
+		p.AssemblyMass, p.AssemblyAngularVelocity, p.Anchored = 10, V3.zero, false
 	elseif class == "Humanoid" then
 		p.WalkSpeed, p.Health, p.MaxHealth, p.MoveDirection = 16, 100, 100, V3.zero
 		p.CameraOffset = V3.zero
@@ -407,7 +408,11 @@ function methods.Play(self)
 		play()
 	end
 end
-for _, n in { "ApplyImpulse", "ApplyImpulseAtPosition", "ApplyAngularImpulse", "SetNetworkOwner", "Stop", "Emit", "BreakJoints", "Cancel", "ChangeState", "SetStateEnabled", "CaptureFocus" } do
+methods.ApplyImpulseAtPosition = function(self, impulse)
+	assert(impulse == impulse, "impulse is not a number")
+	self.AssemblyLinearVelocity += impulse / self.AssemblyMass
+end
+for _, n in { "ApplyImpulse", "ApplyAngularImpulse", "SetNetworkOwner", "Stop", "Emit", "BreakJoints", "Cancel", "ChangeState", "SetStateEnabled", "CaptureFocus" } do
 	methods[n] = function() end
 end
 

@@ -206,6 +206,12 @@ end
 
 ---------------------------------------------------------------- start
 
+-- Debris made by players' own devices may hit the world, but not robots or other debris.
+local PhysicsService = game:GetService("PhysicsService")
+for _, group in { "Debris", "Robots" } do
+	PhysicsService:RegisterCollisionGroup(group)
+	PhysicsService:CollisionGroupSetCollidable("Debris", group, false)
+end
 MapBuilder.lighting()
 local screens = MapBuilder.hub(function(player: Player, page: string)
 	if not MatchService.isBusy(player) then

@@ -165,6 +165,7 @@ function RobotBuilder.create(build, name: string, scale: number?): Model
 	root.Size = RobotBuilder.RootSize * size
 	root.Transparency = 1
 	root.CanCollide = true
+	root.CollisionGroup = "Robots"
 	root.TopSurface = Enum.SurfaceType.Smooth
 	root.BottomSurface = Enum.SurfaceType.Smooth
 	root.CFrame = CFrame.new()

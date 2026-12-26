@@ -5,6 +5,7 @@ LUNE="${LUNE:-lune}"
 out=$(mktemp -d)
 pids=""
 "$LUNE" run tests/rules >"$out/rules" 2>&1 & pids="$pids $!"
+"$LUNE" run tests/feel >"$out/feel" 2>&1 & pids="$pids $!"
 for s in server1 server2 desktop touch; do
 	"$LUNE" run tests/boot -- $s >"$out/boot_$s" 2>&1 & pids="$pids $!"
 done

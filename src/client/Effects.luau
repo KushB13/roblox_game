@@ -11,16 +11,16 @@ local TweenService = game:GetService("TweenService")
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Compounds = require(Shared.Compounds)
 local Elements = require(Shared.Elements)
+local Blast = require(Shared.Blast)
+local RobotBuilder = require(Shared.RobotBuilder)
 local RobotAnimator = require(script.Parent.RobotAnimator)
 local CameraController = require(script.Parent.CameraController)
 local Sounds = require(script.Parent.Sounds)
+local Pool = require(script.Parent.Pool)
+local Physics = require(script.Parent.Physics)
 local State = require(script.Parent.State)
 
 local Effects = { onLocalHit = function(_amount: number) end, onHurt = function() end }
-
-local folder = Instance.new("Folder")
-folder.Name = "Effects"
-folder.Parent = workspace
 
 local M = Enum.Material
 local SHAPES = { Enum.PartType.Ball, Enum.PartType.Block, Enum.PartType.Cylinder }
@@ -62,44 +62,128 @@ local function rootOf(id: number): BasePart?
 	return model and model:FindFirstChild("HumanoidRootPart") :: BasePart
 end
 
-local function ghost(shape, size: Vector3, cf: CFrame, tint: Color3, material, transparency: number, life: number): Part
-	local part = Instance.new("Part")
+-- The weapon a fighter is holding, which decides how its shots look and sound.
+local function weaponOf(id: number): string
+	local model = Effects.modelOf(id)
+	local look = model and RobotBuilder.readLook(model)
+	return if look and look.slots.Weapon then look.slots.Weapon.id else "WrenchClub"
+end
+
+local function fast(): boolean
+	return State.profile ~= nil and State.profile.settings.fast
+end
+
+-- Returns the part and a token; the part is only still ours while Pool.holds(part, token).
+local function ghost(shape, size: Vector3, cf: CFrame, tint: Color3, material, transparency: number, life: number): (Part, number)
+	local part, token = Pool.take(life)
 	part.Shape = shape
-	part.Anchored = true
-	part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
 	part.Size = size
 	part.CFrame = cf
 	part.Color = tint
 	part.Material = material
 	part.Transparency = transparency
-	part.Parent = folder
-	Debris:AddItem(part, life)
-	return part
+	return part, token
 end
 
 local function tween(part: Instance, seconds: number, goal)
 	TweenService:Create(part, TweenInfo.new(seconds, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), goal):Play()
 end
 
+---------------------------------------------------------------- particles
+
+local TEXTURE = "rbxasset://textures/particles/"
+local PUFFS = {
+	smoke = { texture = "smoke_main.dds", size = { 1.2, 4.5 }, life = { 0.7, 1.5 }, speed = { 3, 9 }, drag = 3, rise = 4, fade = { 0.45, 1 }, glow = 0, tint = Color3.fromRGB(92, 92, 98) },
+	dust = { texture = "smoke_main.dds", size = { 0.7, 3 }, life = { 0.4, 0.9 }, speed = { 3, 8 }, drag = 4, rise = 1, fade = { 0.55, 1 }, glow = 0, tint = Color3.fromRGB(214, 194, 160) },
+	fire = { texture = "fire_main.dds", size = { 2.4, 0.4 }, life = { 0.2, 0.5 }, speed = { 6, 16 }, drag = 4, rise = 6, fade = { 0.1, 1 }, glow = 1, tint = Color3.fromRGB(255, 170, 70) },
+	spark = { texture = "sparkles_main.dds", size = { 0.42, 0 }, life = { 0.25, 0.7 }, speed = { 16, 42 }, drag = 1.5, rise = -85, fade = { 0, 0.4 }, glow = 1, tint = Color3.fromRGB(255, 208, 120) },
+}
+local COPIES = 5
+local puffs = {}
+
+-- Emits a burst of real particles. Five copies of each emitter take turns.
+local function puff(kind: string, pos: Vector3, count: number, scale: number?, tint: Color3?)
+	local def = PUFFS[kind]
+	local bank = puffs[kind]
+	if not bank then
+		bank = { next = 0 }
+		puffs[kind] = bank
+	end
+	bank.next = bank.next % COPIES + 1
+	local one = bank[bank.next]
+	if not one then
+		local spot = Instance.new("Attachment")
+		spot.Name = "ForgePuff"
+		local emitter = Instance.new("ParticleEmitter")
+		emitter.Enabled = false
+		emitter.Texture = TEXTURE .. def.texture
+		emitter.Lifetime = NumberRange.new(def.life[1], def.life[2])
+		emitter.Drag = def.drag
+		emitter.Acceleration = Vector3.new(0, def.rise, 0)
+		emitter.Transparency = NumberSequence.new(def.fade[1], def.fade[2])
+		emitter.LightEmission = def.glow
+		emitter.LightInfluence = 1 - def.glow
+		emitter.SpreadAngle = Vector2.new(180, 180)
+		emitter.Rotation = NumberRange.new(0, 360)
+		emitter.RotSpeed = NumberRange.new(-60, 60)
+		emitter.Parent = spot
+		spot.Parent = workspace.Terrain
+		one = { spot = spot, emitter = emitter }
+		bank[bank.next] = one
+	end
+	local size = scale or 1
+	one.spot.WorldPosition = pos
+	one.emitter.Size = NumberSequence.new(def.size[1] * size, def.size[2] * size)
+	one.emitter.Speed = NumberRange.new(def.speed[1] * size, def.speed[2] * size)
+	one.emitter.Color = ColorSequence.new(tint or def.tint)
+	one.emitter:Emit(if fast() then math.ceil(count / 2) else count)
+end
+
+-- A quick light, so blasts and shots light up the robots around them.
+local function shine(pos: Vector3, tint: Color3, range: number, life: number)
+	if fast() then
+		return
+	end
+	local part = ghost(Enum.PartType.Ball, Vector3.one * 0.1, CFrame.new(pos), tint, M.SmoothPlastic, 1, life + 0.05)
+	local light = Instance.new("PointLight")
+	light.Color, light.Range, light.Brightness, light.Shadows = tint, range, 5, false
+	light.Parent = part
+	tween(light, life, { Brightness = 0 })
+end
+
+local function nearness(pos: Vector3): number
+	return math.clamp(1 - (pos - workspace.CurrentCamera.CFrame.Position).Magnitude / 120, 0, 1)
+end
+
 local FLAT = CFrame.Angles(0, 0, math.pi / 2)
-local function disc(pos: Vector3, radius: number, tint: Color3, transparency: number, life: number): Part
+local function disc(pos: Vector3, radius: number, tint: Color3, transparency: number, life: number): (Part, number)
 	return ghost(Enum.PartType.Cylinder, Vector3.new(0.25, radius * 2, radius * 2), CFrame.new(pos) * FLAT, tint, M.Neon, transparency, life)
 end
 
 local function sparks(pos: Vector3, look, count: number)
-	for _ = 1, count do
+	puff("spark", pos, count * 3, 1, look.a)
+	for _ = 1, count // 3 do
 		local dir = Vector3.new(math.random() - 0.5, math.random() * 0.8, math.random() - 0.5) * 9
 		local bit = ghost(look.shape, Vector3.one * (0.25 + math.random() * 0.35), CFrame.new(pos), if math.random() < 0.5 then look.a else look.b, M.Neon, 0, 0.45)
 		tween(bit, 0.4, { CFrame = CFrame.new(pos + dir) * CFrame.Angles(math.random() * 3, math.random() * 3, 0), Transparency = 1 })
 	end
 end
 
+-- An explosion: flash, fireball, shock ring, smoke, light, flying rubble and a shove.
 local function burst(pos: Vector3, radius: number, look)
-	local ball = ghost(Enum.PartType.Ball, Vector3.one, CFrame.new(pos), look.a, M.ForceField, 0.1, 0.45)
-	tween(ball, 0.4, { Size = Vector3.one * radius * 2, Transparency = 1 })
-	local ring = disc(pos, 1, look.b, 0.35, 0.45)
-	tween(ring, 0.4, { Size = Vector3.new(0.25, radius * 2, radius * 2), Transparency = 1 })
-	sparks(pos, look, 7)
+	local core = ghost(Enum.PartType.Ball, Vector3.one * radius * 0.5, CFrame.new(pos), Color3.new(1, 1, 1), M.Neon, 0, 0.2)
+	tween(core, 0.16, { Size = Vector3.one * radius * 1.1, Transparency = 1 })
+	local ball = ghost(Enum.PartType.Ball, Vector3.one, CFrame.new(pos), look.a, M.ForceField, 0.1, 0.5)
+	tween(ball, 0.45, { Size = Vector3.one * radius * 2, Transparency = 1 })
+	local ring = disc(pos, 1, look.b, 0.25, 0.55)
+	tween(ring, 0.5, { Size = Vector3.new(0.12, radius * 2.5, radius * 2.5), Transparency = 1 })
+	local size = math.clamp(radius / 7, 0.6, 2)
+	puff("fire", pos, 12, size, look.a:Lerp(PUFFS.fire.tint, 0.3))
+	puff("smoke", pos, 9, size)
+	puff("spark", pos, 24, size, look.b)
+	shine(pos, look.a, radius * 3.5, 0.35)
+	Physics.shards(pos, Vector3.yAxis * 0.7, 4, Color3.fromRGB(104, 98, 92), size * 0.9)
+	CameraController.shake(0.45 * nearness(pos) ^ 2 * size)
 end
 
 local function floorAt(pos: Vector3): Vector3
@@ -130,29 +214,42 @@ local function damageNumber(pos: Vector3, amount: number, mine: boolean, dot: bo
 	tween(label, 0.75, { TextTransparency = 1, TextStrokeTransparency = 1 })
 end
 
--- Dust and ground cracks under a robot's foot.
-function Effects.step(model: Model, strength: number)
-	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not root then
-		return
-	end
-	local scale = model:GetAttribute("Scale") or 1
-	local away = (root.Position - workspace.CurrentCamera.CFrame.Position).Magnitude
+-- A foot lands: dust, a thump that comes from the foot, and a tremor if you are close.
+function Effects.step(model: Model, strength: number, foot: Vector3)
+	local away = (foot - workspace.CurrentCamera.CFrame.Position).Magnitude
 	if away > 150 then
 		return
 	end
-	local floor = root.Position - Vector3.new(0, 4.3 * scale, 0)
-	local dust = Color3.fromRGB(226, 208, 176)
-	for _ = 1, if strength > 1.3 then 9 else 4 do
-		local dir = Vector3.new(math.random() - 0.5, 0.12 + math.random() * 0.2, math.random() - 0.5) * 5 * scale * strength
-		local size = (0.5 + math.random() * 0.5) * scale
-		local puff = ghost(Enum.PartType.Ball, Vector3.one * size, CFrame.new(floor + dir * 0.25), dust, M.SmoothPlastic, 0.45, 0.65)
-		tween(puff, 0.6, { CFrame = CFrame.new(floor + dir), Size = Vector3.one * size * 2.4, Transparency = 1 })
+	local scale = model:GetAttribute("Scale") or 1
+	local heavy = strength > 1.15
+	puff("dust", foot + Vector3.new(0, 0.3, 0), if heavy then 14 else 4, scale * (0.45 + strength * 0.35))
+	if heavy then
+		local ring = disc(foot + Vector3.new(0, 0.12, 0), 1.5 * scale, PUFFS.dust.tint, 0.6, 0.4)
+		ring.Material = M.SmoothPlastic
+		tween(ring, 0.35, { Size = Vector3.new(0.06, 11 * scale, 11 * scale), Transparency = 1 })
 	end
 	local mine = model:GetAttribute("FighterId") == Players.LocalPlayer.UserId
 	local near = math.clamp(1 - away / 150, 0, 1) ^ 2
-	CameraController.shake((if mine then 0.22 else 0.3 * near) * math.min(scale, 2) * 0.6 * strength)
-	Sounds.play("step", 1.35 / math.sqrt(scale), (if mine then 0.8 else near) * math.min(strength, 1.2))
+	CameraController.shake((if mine then 0.13 else 0.2 * near) * math.min(scale, 2) * strength)
+	local pitch = 1.3 / math.sqrt(scale)
+	if mine then
+		Sounds.play(if heavy then "land" else "step", pitch, math.min(strength, 1.2) * 0.7)
+		Sounds.play("servo", pitch, 1)
+	else
+		Sounds.at(if heavy then "land" else "step", foot, pitch, math.min(strength, 1.2))
+	end
+end
+
+-- The moment a robot is destroyed. Its pieces are handled by Physics.
+function Effects.wreck(model: Model)
+	local root = model.PrimaryPart
+	if root then
+		burst(root.Position, 11, { a = Color3.fromRGB(255, 176, 74), b = Color3.fromRGB(255, 236, 190), shape = Enum.PartType.Block })
+		puff("smoke", root.Position, 26, 2.2)
+		Physics.shards(root.Position, Vector3.yAxis, 14, Color3.fromRGB(120, 126, 138), 1.2)
+		Sounds.at("wreck", root.Position)
+		CameraController.shake(0.8)
+	end
 end
 
 -- White flash over a robot that was just hit.
@@ -178,65 +275,147 @@ function on.cast(e)
 		RobotAnimator.attack(e.who, e.kind)
 	end
 	if e.slot ~= 0 then
-		Sounds.play("cast")
 		local root = rootOf(e.who)
 		if root then
 			local look = lookOf(e.key)
 			local shell = ghost(Enum.PartType.Ball, Vector3.one * 4, root.CFrame, look.a, M.ForceField, 0.2, 0.4)
 			tween(shell, 0.35, { Size = Vector3.one * 9, Transparency = 1 })
+			puff("spark", root.Position, 14, 0.8, look.b)
+			shine(root.Position, look.a, 22, 0.3)
+			Sounds.at("cast", root.Position)
 		end
 	end
 end
+
+-- Where the barrel ends, or nil when that robot cannot be seen.
+local function muzzle(id: number, dir: Vector3): (Vector3?, number, BasePart?)
+	local model = Effects.modelOf(id)
+	local arm = model and model:FindFirstChild("ElbowR") :: BasePart?
+	if not model or not arm then
+		return nil, 1, nil
+	end
+	local scale = model:GetAttribute("Scale") or 1
+	return arm.CFrame * (Vector3.new(0, -1.5, 0) * scale) + dir * 2.4 * scale, scale, arm
+end
+
+local SWINGS = {
+	WrenchClub = { a = Color3.fromRGB(255, 226, 170), b = Color3.fromRGB(226, 232, 244), kick = 0.5 },
+	BuzzCutter = { a = Color3.fromRGB(255, 176, 60), b = Color3.fromRGB(255, 244, 200), kick = 0.25, sparks = 16 },
+	QuakeMaul = { a = Color3.fromRGB(255, 120, 60), b = Color3.fromRGB(255, 214, 120), kick = 1.1, quake = true },
+}
 
 function on.cone(e)
 	local look = lookOf(e.key)
 	local yaw = math.atan2(-e.dir.X, -e.dir.Z)
 	local base = CFrame.new(e.pos) * CFrame.Angles(0, yaw, 0)
+	local count = 4
 	if e.key == "weapon" then
-		Sounds.play("swing")
+		local name = weaponOf(e.who)
+		local swing = SWINGS[name] or SWINGS.WrenchClub
+		look = { a = swing.a, b = swing.b, shape = Enum.PartType.Block }
+		Sounds.at(if SWINGS[name] then name else "swing", e.pos)
+		if e.who == myId then
+			CameraController.kick(-swing.kick)
+		end
+		local ahead = e.pos + e.dir * e.range * 0.7
+		if swing.sparks then
+			puff("spark", ahead, swing.sparks, 0.9, swing.a)
+			shine(ahead, swing.a, 14, 0.12)
+		end
+		if swing.quake then
+			-- The maul lands: a shock ring, thrown dirt and a jolt.
+			local at = floorAt(ahead)
+			local ring = disc(at, 2, swing.a, 0.2, 0.5)
+			tween(ring, 0.45, { Size = Vector3.new(0.15, e.range * 2, e.range * 2), Transparency = 1 })
+			puff("dust", at, 20, 1.6)
+			Physics.shards(at, Vector3.yAxis, 7, Color3.fromRGB(122, 104, 84), 1.3)
+			CameraController.shake(0.5 * nearness(at))
+		end
 	end
-	for i = -2, 2 do
-		local cf = base * CFrame.Angles(0, math.rad(e.angle / 5 * i), 0)
-		local streak = ghost(Enum.PartType.Block, Vector3.new(0.7, 0.3, 2), cf * CFrame.new(0, 0, -3), if i % 2 == 0 then look.a else look.b, M.Neon, 0.35, 0.3)
-		tween(streak, 0.25, { CFrame = cf * CFrame.new(0, 0, -e.range * 0.75), Size = Vector3.new(e.range * 0.16, 0.12, e.range * 0.5), Transparency = 1 })
+	-- A curved blade of light that sweeps outward.
+	for i = -count, count do
+		local angle = math.rad(e.angle / 2 * i / count)
+		local cf = base * CFrame.Angles(0, angle, 0)
+		local wide = 2 * math.sin(math.rad(e.angle / 4 / count)) * e.range * 1.15
+		local streak = ghost(Enum.PartType.Block, Vector3.new(wide * 0.45, 0.2, 1.8), cf * CFrame.new(0, 0, -e.range * 0.4), if i % 2 == 0 then look.a else look.b, M.Neon, 0.2 + math.abs(i) * 0.08, 0.3)
+		tween(streak, 0.2 + (i + count) * 0.012, { CFrame = cf * CFrame.new(0, 0, -e.range * 0.85), Size = Vector3.new(wide, 0.05, 0.5), Transparency = 1 })
 	end
 end
+
+local ROUNDS = {
+	BoltCaster = { size = Vector3.new(0.34, 0.34, 2.8), a = Color3.fromRGB(120, 232, 255), b = Color3.fromRGB(40, 130, 255), kick = 0.35, light = 12 },
+	ScatterGun = { size = Vector3.new(0.3, 0.3, 1.1), a = Color3.fromRGB(255, 214, 110), b = Color3.fromRGB(255, 130, 40), kick = 0.3, smoke = 3 },
+}
 
 function on.shot(e)
 	local look = lookOf(e.key)
 	local size = math.max(0.5, e.radius)
-	local part = ghost(look.shape, Vector3.new(size, size, if e.key == "weapon" then 2.2 else size * 1.4), CFrame.lookAt(e.pos, e.pos + e.vel), look.a, look.material, 0, e.life + 1)
+	local shape, body = look.shape, Vector3.new(size, size, size * 1.4)
+	local from, offset = e.pos, Vector3.zero
+	if e.key == "weapon" then
+		local name = weaponOf(e.who)
+		local round = ROUNDS[name] or ROUNDS.BoltCaster
+		look = { a = round.a, b = round.b, material = M.Neon }
+		shape, body = Enum.PartType.Block, round.size
+		local dir = e.vel.Unit
+		local tip, scale, arm = muzzle(e.who, dir)
+		if tip then
+			-- Drawn from the barrel, then eased onto the true path.
+			offset = tip - e.pos
+			from = tip
+			local flare = ghost(Enum.PartType.Ball, Vector3.one * 1.6 * scale, CFrame.new(tip), round.a, M.Neon, 0.1, 0.1)
+			tween(flare, 0.08, { Size = Vector3.one * 0.3, Transparency = 1 })
+			puff("fire", tip, 5, 0.45, round.a)
+			puff("smoke", tip, round.smoke or 1, 0.4)
+			shine(tip, round.a, 16, 0.1)
+			if arm then
+				Physics.shell(arm.Position, arm.CFrame.RightVector, scale)
+			end
+		end
+		Sounds.at(if ROUNDS[name] then name else "BoltCaster", from)
+		if e.who == myId then
+			CameraController.kick(round.kick)
+			CameraController.shake(0.06)
+		end
+	end
+	local part, token = ghost(shape, body, CFrame.lookAt(from, from + e.vel), look.a, look.material, 0, e.life + 1)
 	if e.radius >= 4 then
 		part.Transparency = 0.55
 	end
 	local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
-	a0.Position, a1.Position = Vector3.new(0, size * 0.4, 0), Vector3.new(0, -size * 0.4, 0)
+	a0.Position, a1.Position = Vector3.new(0, body.Y * 0.4, 0), Vector3.new(0, -body.Y * 0.4, 0)
 	a0.Parent, a1.Parent = part, part
 	local trail = Instance.new("Trail")
 	trail.Attachment0, trail.Attachment1 = a0, a1
 	trail.Color = ColorSequence.new(look.a, look.b)
 	trail.Transparency = NumberSequence.new(0.2, 1)
+	trail.WidthScale = NumberSequence.new(1, 0)
 	trail.Lifetime = 0.3
 	trail.LightEmission = 0.8
+	trail.FaceCamera = true
 	trail.Parent = part
-	shots[e.id] = { part = part, vel = e.vel, homing = e.homing, who = e.who }
-	if e.key == "weapon" then
-		Sounds.play("shot")
+	if not fast() and e.radius >= 1.2 then
+		local light = Instance.new("PointLight")
+		light.Color, light.Range, light.Brightness = look.a, 12 + size * 3, 2
+		light.Parent = part
 	end
+	shots[e.id] = { part = part, token = token, pos = e.pos, offset = offset, vel = e.vel, homing = e.homing, who = e.who }
 end
 
 function on.shotEnd(e)
 	local shot = shots[e.id]
 	shots[e.id] = nil
-	if shot then
+	if shot and Pool.holds(shot.part, shot.token) then
 		local color = shot.part.Color
-		shot.part:Destroy()
+		Pool.free(shot.part)
 		local look = { a = color, b = Color3.new(1, 1, 1), shape = Enum.PartType.Block }
 		if e.splash then
 			burst(e.pos, e.splash, look)
-			Sounds.play("boom", 1.3)
+			Sounds.at("boom", e.pos, 1.3)
 		else
-			sparks(e.pos, look, 4)
+			sparks(e.pos, look, 5)
+			puff("smoke", e.pos, 2, 0.5)
+			shine(e.pos, color, 12, 0.12)
 		end
 	end
 end
@@ -249,6 +428,7 @@ function on.charge(e)
 		local from = root.Position
 		local guide = ghost(Enum.PartType.Block, Vector3.new(0.2, 0.2, e.range), CFrame.lookAt(from, from + e.dir) * CFrame.new(0, 0, -e.range / 2), look.b, M.Neon, 0.6, e.seconds)
 		tween(guide, e.seconds, { Transparency = 0.1 })
+		Sounds.at("charge", from)
 	end
 end
 
@@ -258,18 +438,42 @@ function on.beam(e)
 	if length < 0.1 then
 		return
 	end
-	local cf = CFrame.lookAt(e.pos, e.to) * CFrame.new(0, 0, -length / 2)
-	local core = ghost(Enum.PartType.Block, Vector3.new(e.width * 0.5, e.width * 0.5, length), cf, look.b, M.Neon, 0, 0.35)
-	local glow = ghost(Enum.PartType.Block, Vector3.new(e.width * 1.4, e.width * 1.4, length), cf, look.a, M.Neon, 0.6, 0.45)
+	local from, dir = e.pos, (e.to - e.pos).Unit
+	if e.key == "weapon" then
+		look = { a = Color3.fromRGB(96, 190, 255), b = Color3.fromRGB(236, 250, 255), shape = Enum.PartType.Block }
+		from = muzzle(e.who, dir) or from
+		if e.who == myId then
+			CameraController.kick(1.6)
+			CameraController.shake(0.3)
+		end
+		Physics.shell(from - dir * 2, dir:Cross(Vector3.yAxis), 1.8)
+	end
+	length = (e.to - from).Magnitude
+	if length < 0.1 then
+		return
+	end
+	local line = CFrame.lookAt(from, e.to)
+	local cf = line * CFrame.new(0, 0, -length / 2)
+	local core = ghost(Enum.PartType.Block, Vector3.new(e.width * 0.4, e.width * 0.4, length), cf, look.b, M.Neon, 0, 0.35)
+	local glow = ghost(Enum.PartType.Block, Vector3.new(e.width * 1.2, e.width * 1.2, length), cf, look.a, M.Neon, 0.6, 0.45)
 	tween(core, 0.3, { Size = Vector3.new(0.05, 0.05, length), Transparency = 1 })
 	tween(glow, 0.4, { Size = Vector3.new(0.1, 0.1, length), Transparency = 1 })
-	sparks(e.to, look, 6)
-	Sounds.play("shot", 0.6)
+	-- Rings of force left hanging along the path
+	for i = 1, math.min(9, length // 9) do
+		local ring = ghost(Enum.PartType.Cylinder, Vector3.new(0.12, 0.6, 0.6), line * CFrame.new(0, 0, -i * 9) * CFrame.Angles(0, math.pi / 2, 0), look.a, M.ForceField, 0.1, 0.6)
+		tween(ring, 0.3 + i * 0.03, { Size = Vector3.new(0.05, e.width * 4, e.width * 4), Transparency = 1 })
+	end
+	puff("fire", from, 8, 0.8, look.a)
+	shine(from, look.a, 24, 0.2)
+	shine(e.to, look.a, 24, 0.3)
+	sparks(e.to, look, 9)
+	puff("smoke", e.to, 5, 0.9)
+	Sounds.at(if e.key == "weapon" then "RailDriver" else "beam", from)
 end
 
 function on.nova(e)
 	burst(floorAt(e.pos), e.radius, lookOf(e.key))
-	Sounds.play("boom", 1.1)
+	Sounds.at("boom", e.pos, 1.1)
 end
 
 function on.warn(e)
@@ -286,18 +490,18 @@ function on.strike(e)
 	local column = ghost(Enum.PartType.Cylinder, Vector3.new(60, e.radius * 0.7, e.radius * 0.7), CFrame.new(at + Vector3.new(0, 30, 0)) * FLAT, look.a, M.Neon, 0.25, 0.45)
 	tween(column, 0.4, { Size = Vector3.new(60, 0.2, 0.2), Transparency = 1 })
 	burst(at, e.radius, look)
-	Sounds.play("boom")
-	CameraController.shake(0.35)
+	Sounds.at("boom", at)
+	CameraController.shake(0.35 * nearness(at))
 end
 
 local function addArea(e, transparency: number)
 	local look = lookOf(e.key)
-	local base = disc(floorAt(e.pos), e.radius, look.a, transparency, e.life + 0.5)
-	local bits = {}
+	local base, token = disc(floorAt(e.pos), e.radius, look.a, transparency, e.life + 0.5)
+	local bits, tokens = {}, {}
 	for i = 1, 5 do
-		bits[i] = ghost(look.shape, Vector3.one * 0.9, base.CFrame, if i % 2 == 0 then look.a else look.b, M.Neon, 0.2, e.life + 0.5)
+		bits[i], tokens[i] = ghost(look.shape, Vector3.one * 0.9, base.CFrame, if i % 2 == 0 then look.a else look.b, M.Neon, 0.2, e.life + 0.5)
 	end
-	areas[e.id] = { base = base, bits = bits, radius = e.radius, follow = e.t == "aura" and e.who or nil, born = os.clock() }
+	areas[e.id] = { base = base, token = token, bits = bits, tokens = tokens, radius = e.radius, follow = e.t == "aura" and e.who or nil, born = os.clock() }
 end
 function on.zone(e)
 	addArea(e, 0.72)
@@ -307,16 +511,20 @@ function on.aura(e)
 end
 function on.trap(e)
 	-- Your own trap is clear to you; enemies only get a faint shimmer.
-	local part = disc(floorAt(e.pos), 3, lookOf(e.key).a, if e.who == myId then 0.45 else 0.88, e.life + 0.5)
-	areas[e.id] = { base = part, bits = {}, radius = 3, born = os.clock() }
+	local part, token = disc(floorAt(e.pos), 3, lookOf(e.key).a, if e.who == myId then 0.45 else 0.88, e.life + 0.5)
+	areas[e.id] = { base = part, token = token, bits = {}, tokens = {}, radius = 3, born = os.clock() }
 end
 function on.areaEnd(e)
 	local area = areas[e.id]
 	areas[e.id] = nil
 	if area then
-		area.base:Destroy()
-		for _, bit in area.bits do
-			bit:Destroy()
+		if Pool.holds(area.base, area.token) then
+			Pool.free(area.base)
+		end
+		for i, bit in area.bits do
+			if Pool.holds(bit, area.tokens[i]) then
+				Pool.free(bit)
+			end
 		end
 	end
 end
@@ -325,29 +533,44 @@ function on.blink(e)
 	local look = lookOf(e.key)
 	burst(e.pos, 5, look)
 	burst(e.to, 5, look)
+	Sounds.at("blink", e.to)
 end
 
 function on.dash(e)
 	local root = rootOf(e.who)
 	if root then
 		sparks(root.Position - Vector3.new(0, 3, 0), lookOf(e.key), 10)
+		puff("dust", root.Position - Vector3.new(0, 3.5, 0), 14, 1.3)
+		Sounds.at("blink", root.Position, 0.6)
 	end
 end
 
 function on.hit(e)
 	damageNumber(e.pos, e.amount, e.by == myId, e.dot)
 	if not e.dot then
-		sparks(e.pos, STEEL, 5)
+		sparks(e.pos, STEEL, 6)
+		shine(e.pos, STEEL.a, 12, 0.12)
+		local model = Effects.modelOf(e.who)
+		local look = model and RobotBuilder.readLook(model)
+		local attacker = rootOf(e.by)
+		local from = if attacker then attacker.Position else e.pos + Vector3.yAxis
+		local away = e.pos - from
+		away = if away.Magnitude > 0.1 then away.Unit else Vector3.yAxis
+		-- Bigger hits tear off more plating, in that robot's own colour.
+		local tint = if look then RobotBuilder.palette(look.primary, look.secondary, look.glow).P else STEEL.b
+		Physics.shards(e.pos, away * 0.5 + Vector3.yAxis * 0.5, math.clamp(math.floor(e.amount / 9), 1, 8), tint, 0.9)
+		RobotAnimator.hit(e.who, from, math.clamp(e.amount / 28, 0.25, 1.8))
 		if e.who ~= myId or not CameraController.firstPerson then
-			flash(Effects.modelOf(e.who))
+			flash(model)
 		end
 		if e.who == myId then
 			CameraController.shake(math.clamp(e.amount / 60, 0.12, 0.7))
+			CameraController.kick(math.clamp(e.amount / 60, 0.1, 0.8))
 			Effects.onHurt()
-			Sounds.play("hit", 0.8)
+			Sounds.play("hurt", 1, math.clamp(e.amount / 40, 0.5, 1.1))
 		elseif e.by == myId then
 			Effects.onLocalHit(e.amount)
-			Sounds.play("hit")
+			Sounds.at("hit", e.pos, 1, math.clamp(e.amount / 30, 0.6, 1.3))
 		end
 	end
 end
@@ -388,6 +611,7 @@ end
 
 function Effects.play(events)
 	for _, e in events do
+		Blast.fromEvent(e)
 		local handler = on[e.t]
 		if handler then
 			-- A visual glitch must never break the ones after it.
@@ -400,7 +624,8 @@ function Effects.play(events)
 end
 
 function Effects.clear()
-	folder:ClearAllChildren()
+	Pool.clear()
+	Physics.clear()
 	table.clear(shots)
 	table.clear(areas)
 end
@@ -423,9 +648,12 @@ function Effects.dressed(model: Model)
 end
 
 function Effects.start()
+	Pool.start()
+	Physics.onWreck = Effects.wreck
+	Physics.start()
 	RunService.RenderStepped:Connect(function(dt)
 		for id, shot in shots do
-			if not shot.part.Parent then
+			if not Pool.holds(shot.part, shot.token) then
 				shots[id] = nil
 				continue
 			end
@@ -433,16 +661,21 @@ function Effects.start()
 				local target = rootOf(if shot.who == myId then State.battle.foeId else myId)
 				if target then
 					local speed = shot.vel.Magnitude
-					local want = (target.Position + Vector3.new(0, 0.8, 0) - shot.part.Position)
+					local want = (target.Position + Vector3.new(0, 0.8, 0) - shot.pos)
 					if want.Magnitude > 0.1 then
 						shot.vel = shot.vel:Lerp(want.Unit * speed, math.clamp(shot.homing * dt, 0, 1)).Unit * speed
 					end
 				end
 			end
-			local pos = shot.part.Position + shot.vel * dt
+			shot.pos += shot.vel * dt
+			shot.offset *= math.exp(-dt * 14)
+			local pos = shot.pos + shot.offset
 			shot.part.CFrame = CFrame.lookAt(pos, pos + shot.vel)
 		end
 		for _, area in areas do
+			if not Pool.holds(area.base, area.token) then
+				continue
+			end
 			if area.follow then
 				local root = rootOf(area.follow)
 				if root then
@@ -451,6 +684,9 @@ function Effects.start()
 			end
 			local age = os.clock() - area.born
 			for i, bit in area.bits do
+				if not Pool.holds(bit, area.tokens[i]) then
+					continue
+				end
 				local angle = age * 3 + i / #area.bits * math.pi * 2
 				local reach = area.radius * (0.55 + 0.4 * math.sin(age * 1.7 + i))
 				bit.CFrame = CFrame.new(area.base.Position + Vector3.new(math.cos(angle) * reach, 1.5 + math.sin(age * 4 + i), math.sin(angle) * reach)) * CFrame.Angles(age * 2, age * 3, 0)

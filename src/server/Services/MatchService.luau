@@ -14,6 +14,7 @@ local Stats = require(Shared.Stats)
 local Arenas = require(Shared.Arenas)
 local Net = require(Shared.Net)
 local RobotBuilder = require(Shared.RobotBuilder)
+local Blast = require(Shared.Blast)
 local Logic = script.Parent.Parent.Logic
 local CombatEngine = require(Logic.CombatEngine)
 local BotBrain = require(Logic.BotBrain)
@@ -137,6 +138,7 @@ local function startMatch(sideA, sideB)
 		end,
 		emit = function(event)
 			table.insert(match.events, event)
+			Blast.fromEvent(event)
 		end,
 		move = function(fighter, kind: string, vector: Vector3)
 			local side = fighter.side
@@ -327,6 +329,9 @@ function finish(match, resultForA: string, reason: string?)
 		if humanoid then
 			humanoid.WalkSpeed = 0
 			humanoid.JumpPower = 0
+		end
+		if side.fighter.hp <= 0 and side.model then
+			side.model:SetAttribute("Wrecked", true) -- each screen drops it to pieces
 		end
 		local profile = side.player and DataService.get(side.player)
 		if profile then

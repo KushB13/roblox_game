@@ -281,9 +281,9 @@ Props.car = {
 	build = function(k)
 		-- A wrecked pickup: folded bonnet, dark glass, spoked wheels
 		local oct = Forge.octagon
-		Forge.loft(k, "PT", { { 0.7, oct(4.2, 9.2, 0.5) }, { 1.3, oct(4.7, 9.6, 0.6) }, { 2.05, oct(4.5, 9.3, 0.6) }, { 2.25, oct(4, 8.7, 0.6) } }, CFrame.new())
+		Forge.loft(k, "PT", { { 0.7, oct(4.2, 9.2, 0.5) }, { 1.3, oct(4.7, 9.6, 0.6) }, { 2.05, oct(4.5, 9.3, 0.6) }, { 2.25, oct(4, 8.7, 0.6) } }, CFrame.new(), false)
 		Forge.loft(k, "P2", { { 2.2, oct(3.9, 4.6, 0.5, 0, 0.4) }, { 3.5, oct(3.2, 2.9, 0.5, 0, 0.7) } }, CFrame.new(), false)
-		Forge.loft(k, "PT", { { 3.46, oct(3.3, 3, 0.5, 0, 0.7) }, { 3.7, oct(2.9, 2.6, 0.5, 0, 0.7) } }, CFrame.new())
+		Forge.loft(k, "PT", { { 3.46, oct(3.3, 3, 0.5, 0, 0.7) }, { 3.7, oct(2.9, 2.6, 0.5, 0, 0.7) } }, CFrame.new(), false)
 		for _, s in { -1, 1 } do
 			Forge.box(k, "PT", V(0.16, 1.5, 0.2), at(s * 1.72, 2.85, -0.72) * CFrame.Angles(0.55, 0, -s * 0.22), false)
 			Forge.box(k, "PT", V(0.16, 1.5, 0.24), at(s * 1.76, 2.85, 1) * CFrame.Angles(0, 0, -s * 0.22), false)
