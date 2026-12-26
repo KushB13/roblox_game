@@ -1,15 +1,18 @@
 -- Main menu window, top bar and pop-up messages.
 local UserInputService = game:GetService("UserInputService")
-local Levels = require(game:GetService("ReplicatedStorage").Shared.Levels)
+local Shared = game:GetService("ReplicatedStorage").Shared
+local Levels = require(Shared.Levels)
+local Config = require(Shared.Config)
 local Kit = require(script.Parent.Kit)
+local Icons = require(script.Parent.Icons)
 local State = require(script.Parent.Parent.State)
 local Sounds = require(script.Parent.Parent.Sounds)
 local Showcase = require(script.Parent.Parent.Showcase)
 local C = Kit.color
 
 local PAGES = {
-	{ "Play", "Play" }, { "Garage", "Robot Garage" }, { "Upgrades", "Upgrades" }, { "Elements", "Element Lab" },
-	{ "Crafting", "Compound Crafting" }, { "Arena", "Battle Arena" }, { "Repair", "Repair Station" }, { "Settings", "Settings" },
+	{ "Play", "Home" }, { "Garage", "Robot Garage" }, { "Upgrades", "Upgrades" }, { "Elements", "Element Lab" },
+	{ "Crafting", "Compound Crafting" }, { "Arena", "Battle Arena" }, { "Repair", "Repair Station" }, { "Rulebook", "Rulebook" }, { "Settings", "Settings" },
 }
 
 -- These pages show the real robot in its hangar beside a narrower window.
@@ -26,12 +29,13 @@ function Menu.start()
 	-- Top bar, visible in the hub
 	local bar = Kit.make("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = UDim2.fromOffset(520, 46), Visible = false, Parent = gui }, { Kit.list(10, true) })
 	local menuButton = Kit.button("Menu", "primary", { Size = UDim2.fromOffset(110, 46), TextSize = 18, Parent = bar })
-	local scrapBox = Kit.panel({ Size = UDim2.fromOffset(200, 46), LayoutOrder = 2, Parent = bar })
-	local scrapText = Kit.label("", 19, C.gold, { Font = Kit.bold, Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, Parent = scrapBox }, true)
-	Kit.stroke(C.ink, 3).Parent = scrapBox
-	local levelBox = Kit.panel({ Size = UDim2.fromOffset(190, 46), LayoutOrder = 3, Parent = bar })
-	local levelText = Kit.label("", 16, C.text, { Font = Kit.bold, Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, Parent = levelBox }, true)
-	Kit.stroke(C.ink, 3).Parent = levelBox
+	local function readout(icon: string, tint: Color3, width: number, order: number)
+		local box = Kit.panel({ Size = UDim2.fromOffset(width, 46), LayoutOrder = order, Parent = bar })
+		Icons.new(icon, 22, tint, C.panel, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 14, 0.5, 0), Parent = box })
+		return Kit.label("", 17, C.text, { Font = Kit.bold, Position = UDim2.fromOffset(46, 0), Size = UDim2.new(1, -54, 1, 0), Parent = box })
+	end
+	local scrapText = readout("Scrap", C.gold, 196, 2)
+	local levelText = readout("Level", C.energy, 194, 3)
 
 	-- Window. The full-screen Modal button frees the mouse in first person.
 	local shade = Kit.make("TextButton", { Text = "", AutoButtonColor = false, Modal = true, BackgroundColor3 = C.ink, BackgroundTransparency = 0.35, Size = UDim2.fromScale(4, 4), Position = UDim2.fromScale(-1, -1), Visible = false, Parent = gui })
@@ -41,12 +45,16 @@ function Menu.start()
 	local extras = Kit.make("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 78), Size = UDim2.new(1, -36, 1, -96), Parent = side })
 	local window = Kit.window({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Visible = false, ZIndex = 2, Parent = gui })
 	local nav = Kit.make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(0, 178, 1, 0), Parent = window })
-	Kit.label("ROBOT FORGE", 24, C.gold, { Font = Kit.heading, Size = UDim2.new(1, 0, 0, 34), Parent = nav }, true)
-	local navList = Kit.make("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 42), Size = UDim2.new(1, 0, 1, -42), Parent = nav }, { Kit.list(6) })
-	local title = Kit.label("", 28, C.text, { Font = Kit.bold, Position = UDim2.fromOffset(196, 0), Size = UDim2.new(1, -460, 0, 36), Parent = window }, true)
-	local wallet = Kit.label("", 20, C.gold, { Font = Kit.bold, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -60, 0, 0), Size = UDim2.fromOffset(200, 36), TextXAlignment = Enum.TextXAlignment.Right, Parent = window }, true)
-	local close = Kit.button("X", "danger", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(44, 38), Parent = window })
+	Kit.label("ROBOT FORGE", 27, C.text, { Font = Kit.heading, Size = UDim2.new(1, 0, 0, 30), Parent = nav })
+	Kit.label(Config.Version, 14, C.forge, { Font = Kit.bold, Position = UDim2.fromOffset(136, 35), Size = UDim2.fromOffset(42, 16), Parent = nav })
+	Kit.hazard({ Position = UDim2.fromOffset(0, 40), Parent = nav })
+	local navList = Kit.make("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 60), Size = UDim2.new(1, 0, 1, -60), Parent = nav }, { Kit.list(6) })
+	local title = Kit.label("", 30, C.text, { Font = Kit.heading, Position = UDim2.fromOffset(196, 0), Size = UDim2.new(1, -460, 0, 36), Parent = window })
+	local wallet = Kit.label("", 20, C.gold, { Font = Kit.bold, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -60, 0, 0), Size = UDim2.fromOffset(200, 36), TextXAlignment = Enum.TextXAlignment.Right, Parent = window })
+	local close = Kit.iconButton("Close", "danger", { Name = "Close", AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(44, 38), Parent = window })
 	local body = Kit.make("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(196, 48), Size = UDim2.new(1, -196, 1, -48), Parent = window })
+
+	local pop = Kit.make("UIScale", { Parent = window })
 
 	local canvas, showing = Vector2.new(1180, 680), false
 	local function layout()
@@ -112,6 +120,10 @@ function Menu.start()
 		end
 		-- Pages may put extra panels beside the robot.
 		ctx.side = if showing then extras else nil
+		if not window.Visible then
+			pop.Scale = 0.94
+			Kit.tween(pop, 0.16, { Scale = 1 })
+		end
 		shade.Visible, window.Visible, bar.Visible = not showing, true, false
 		if current ~= name then
 			if current then
@@ -120,15 +132,16 @@ function Menu.start()
 				Kit.clear(extras)
 			end
 			current = name
-			local frame = Kit.make("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = body })
+			local frame = Kit.make("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(26, 0), Size = UDim2.fromScale(1, 1), Parent = body })
+			Kit.tween(frame, 0.16, { Position = UDim2.new() })
 			pageFrames[name] = frame
 			refreshPage = require(script.Parent.Pages:WaitForChild(name))(frame, ctx)
 		end
 		for id, button in navButtons do
-			button.BackgroundColor3 = if id == name then C.forge else C.panel
+			Kit.select(button, id == name)
 		end
 		for id, button in sideButtons do
-			button.BackgroundColor3 = if id == name then C.forge else C.panel
+			Kit.select(button, id == name)
 		end
 		for _, entry in PAGES do
 			if entry[1] == name then
@@ -162,11 +175,18 @@ function Menu.start()
 	Menu.isOpen = function()
 		return window.Visible
 	end
+	-- The open page's name, or nil.
+	Menu.page = function(): string?
+		return if window.Visible then current else nil
+	end
 
 	for i, entry in PAGES do
-		navButtons[entry[1]] = Kit.button(entry[2], "plain", { LayoutOrder = i, Size = UDim2.new(1, 0, 0, 46), TextSize = 15, BackgroundColor3 = C.panel, Parent = navList }, function()
+		local button = Kit.button(entry[2], "plain", { LayoutOrder = i, Size = UDim2.new(1, 0, 0, 43), TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left, BackgroundColor3 = C.panel, Parent = navList }, function()
 			ctx.open(entry[1])
 		end)
+		Kit.make("UIPadding", { PaddingLeft = UDim.new(0, 42), Parent = button })
+		Icons.new(entry[1], 20, C.forge, C.panel, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, -31, 0.5, 0), Parent = button })
+		navButtons[entry[1]] = button
 	end
 	for i, entry in BESIDE_ROBOT do
 		sideButtons[entry[1]] = Kit.button(entry[2], "plain", { LayoutOrder = i, Size = UDim2.fromOffset(132, 50), TextSize = 19, Parent = sideTabs }, function()
@@ -211,8 +231,11 @@ function Menu.start()
 			end
 		end
 		Sounds.play(if good == false then "bad" else "good")
-		local toast = Kit.panel({ Size = UDim2.new(1, 0, 0, 44), BackgroundColor3 = if good == false then Color3.fromRGB(214, 66, 62) else Color3.fromRGB(56, 172, 66), Parent = toasts }, { Kit.stroke(C.ink, 3) })
-		Kit.label(text, 16, C.text, { Size = UDim2.new(1, -20, 1, 0), Position = UDim2.fromOffset(10, 0), TextXAlignment = Enum.TextXAlignment.Center, Font = Kit.bold, Parent = toast })
+		local toast = Kit.panel({ Size = UDim2.new(1, 0, 0, 46), Parent = toasts })
+		Kit.make("Frame", { BackgroundColor3 = if good == false then C.bad else C.good, Position = UDim2.fromOffset(8, 9), Size = UDim2.new(0, 4, 1, -18), Parent = toast }, { Kit.corner(2) })
+		Kit.label(text, 15, C.text, { Size = UDim2.new(1, -34, 1, 0), Position = UDim2.fromOffset(22, 0), Font = Kit.bold, Parent = toast })
+		local rise = Kit.make("UIScale", { Scale = 0.85, Parent = toast })
+		Kit.tween(rise, 0.14, { Scale = 1 })
 		task.delay(3, function()
 			toast:Destroy()
 		end)

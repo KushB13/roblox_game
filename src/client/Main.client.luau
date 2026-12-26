@@ -12,6 +12,9 @@ local CombatController = require(script.Parent.CombatController)
 local Menu = require(script.Parent.UI.Menu)
 local Hud = require(script.Parent.UI.Hud)
 local RobotMenu = require(script.Parent.UI.RobotMenu)
+local Tutorial = require(script.Parent.UI.Tutorial)
+local Loading = require(script.Parent.UI.Loading)
+local Graphics = require(script.Parent.Graphics)
 local Showcase = require(script.Parent.Showcase)
 local World = require(script.Parent.World)
 local Skins = require(script.Parent.Skins)
@@ -22,6 +25,8 @@ local Forge = require(ReplicatedStorage.Shared.MeshForge)
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 playerGui.ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
+
+Loading()
 
 -- Resetting would destroy the robot mid-battle; Forfeit covers that need. SetCore can fail
 -- while the core scripts are still loading, so keep trying for a while.
@@ -54,6 +59,8 @@ Scenery.start()
 Menu.start()
 Hud.start()
 RobotMenu.start()
+Tutorial.start()
+Graphics.start()
 Music.menuOpen = Menu.isOpen
 Music.start()
 RobotAnimator.onStep = Effects.step
@@ -90,7 +97,6 @@ function handlers.profile(profile)
 	State.profile = profile
 	State.changed()
 	if first then
-		State.notify("Walk up to your giant robot and press it!", true)
 		if profile.daily.lastDay < workspace:GetServerTimeNow() // 86400 then
 			State.notify("Your daily reward is waiting in the Menu.", true)
 		end

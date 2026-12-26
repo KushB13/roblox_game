@@ -6,6 +6,7 @@ local Shared = game:GetService("ReplicatedStorage").Shared
 local Stats = require(Shared.Stats)
 local Parts = require(Shared.Parts)
 local Kit = require(script.Parent.Kit)
+local Icons = require(script.Parent.Icons)
 local Menu = require(script.Parent.Menu)
 local State = require(script.Parent.Parent.State)
 local Showcase = require(script.Parent.Parent.Showcase)
@@ -13,7 +14,7 @@ local CameraController = require(script.Parent.Parent.CameraController)
 local Sounds = require(script.Parent.Parent.Sounds)
 local C = Kit.color
 
-local RobotMenu = {}
+local RobotMenu = { opened = false }
 
 function RobotMenu.start()
 	local make = Kit.make
@@ -27,10 +28,12 @@ function RobotMenu.start()
 	local condition = Kit.label("", 15, C.bad, { Font = Kit.bold, Position = UDim2.fromOffset(0, 64), Size = UDim2.new(1, 0, 0, 22), Parent = card })
 	local buttons = make("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 98), Size = UDim2.new(1, 0, 1, -98), Parent = card }, { Kit.list(14) })
 
-	local function choice(order: number, title: string, note: string, style: string, height: number, run)
+	local function choice(order: number, icon: string, title: string, note: string, style: string, height: number, run)
 		local button = Kit.button("", style, { LayoutOrder = order, Size = UDim2.new(1, 0, 0, height), Parent = buttons }, run)
-		Kit.label(title, if height > 90 then 30 else 23, C.text, { Font = Kit.heading, Position = UDim2.fromOffset(22, 10), Size = UDim2.new(1, -44, 0, if height > 90 then 38 else 28), ZIndex = 3, Parent = button }, true)
-		Kit.label(note, 15, C.text, { Position = UDim2.fromOffset(22, if height > 90 then 50 else 38), Size = UDim2.new(1, -44, 0, 40), TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 3, Parent = button })
+		local ink, big = Kit.on(style), height > 90
+		Icons.new(icon, if big then 44 else 32, ink, button.BackgroundColor3, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 46, 0.5, 0), Parent = button })
+		Kit.label(title, if big then 27 else 22, ink, { Font = Kit.heading, Position = UDim2.fromOffset(92, if big then 14 else 10), Size = UDim2.new(1, -104, 0, 32), ZIndex = 3, Parent = button })
+		Kit.label(note, 15, ink, { Position = UDim2.fromOffset(92, if big then 48 else 40), Size = UDim2.new(1, -104, 0, 40), TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 3, Parent = button })
 	end
 
 	function RobotMenu.close()
@@ -56,18 +59,18 @@ function RobotMenu.start()
 		Kit.tween(fade, 0.5, { BackgroundTransparency = 1 })
 	end
 
-	choice(1, "PLAY AS ROBOT", "Climb into the cockpit and stomp around the island.", "primary", 104, function()
+	choice(1, "Exit", "Play as robot", "Climb into the cockpit and stomp around the island.", "primary", 104, function()
 		through("pilot")
 	end)
-	choice(2, "IMPROVE ROBOT", "New parts, stronger upgrades, paint and repairs.", "blue", 104, function()
+	choice(2, "Garage", "Improve robot", "New parts, stronger upgrades, paint and repairs.", "blue", 104, function()
 		RobotMenu.close()
 		Menu.open("Garage")
 	end)
-	choice(3, "Battle", "Fight players or practise for Scrap and elements.", "danger", 78, function()
+	choice(3, "Arena", "Battle", "Win Scrap and unlock elements.", "danger", 78, function()
 		RobotMenu.close()
 		Menu.open("Arena")
 	end)
-	Kit.button("X", "danger", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(42, 40), Parent = card }, RobotMenu.close)
+	Kit.iconButton("Close", "danger", { Name = "Close", AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(42, 40), Parent = card }, RobotMenu.close)
 
 	function RobotMenu.open()
 		local p = State.profile
@@ -86,6 +89,7 @@ function RobotMenu.start()
 		condition.TextColor3 = if worst < 60 then C.bad else C.good
 		Menu.hideBar()
 		catcher.Visible, card.Visible = true, true
+		RobotMenu.opened = true
 		Sounds.play("good")
 	end
 
@@ -127,9 +131,9 @@ function RobotMenu.start()
 	---------------------------------------------------------------- cockpit (first person, driving or fighting)
 	local cockpitGui, onCockpitResize = Kit.screen("ForgeCockpit", 2)
 	local cockpit = make("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ClipsDescendants = true, Visible = false, Parent = cockpitGui })
-	local shell, rim, glow = Color3.fromRGB(30, 36, 54), Color3.fromRGB(66, 78, 108), C.energy
+	local shell, rim, glow = Color3.fromRGB(26, 30, 38), Color3.fromRGB(74, 85, 105), C.energy
 	local function strut(anchor: Vector2, position: UDim2, size: UDim2, rotation: number)
-		local s = make("Frame", { AnchorPoint = anchor, Position = position, Size = size, Rotation = rotation, BackgroundColor3 = shell, Parent = cockpit }, { Kit.corner(14), Kit.stroke(rim, 4) })
+		local s = make("Frame", { AnchorPoint = anchor, Position = position, Size = size, Rotation = rotation, BackgroundColor3 = shell, Parent = cockpit }, { Kit.corner(8), Kit.stroke(rim, 3) })
 		make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = if size.X.Offset > size.Y.Offset then UDim2.new(0.9, 0, 0, 4) else UDim2.new(0, 4, 0.9, 0), BackgroundColor3 = glow, BackgroundTransparency = 0.35, Parent = s })
 	end
 	strut(Vector2.new(0.5, 0.5), UDim2.new(0, 6, 0.5, 0), UDim2.fromOffset(56, 1100), 9)

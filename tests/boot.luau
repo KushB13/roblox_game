@@ -359,7 +359,7 @@ for _, touch in { false, true } do
 
 		-- Press every enabled button on every page once.
 		local pressed = 0
-		for _, page in { "Garage", "Upgrades", "Elements", "Crafting", "Repair", "Settings", "Play", "Arena" } do
+		for _, page in { "Garage", "Upgrades", "Elements", "Crafting", "Repair", "Rulebook", "Settings", "Play", "Arena" } do
 			Menu.open(page)
 			world.advance(0.2)
 			local texts = {}

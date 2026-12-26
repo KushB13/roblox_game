@@ -52,7 +52,7 @@ function Hud.start()
 	local myName, setHp, myStatus = fighterPanel(0, C.good)
 	local foeName, setFoe, foeStatus = fighterPanel(1, C.bad)
 	local clockBox = Kit.panel({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.fromOffset(100, 54), Parent = top })
-	local clock = Kit.label("", 26, C.text, { Font = Kit.bold, Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, Parent = clockBox })
+	local clock = Kit.label("", 32, C.text, { Font = Kit.heading, Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, Parent = clockBox })
 	local hits = Kit.label("", 14, C.forge, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 56), Size = UDim2.fromOffset(120, 22), Font = Kit.bold, TextXAlignment = Enum.TextXAlignment.Center, TextStrokeTransparency = 0.2, Parent = top })
 
 	---------------------------------------------------------------- bottom: energy, weapon and compounds
@@ -123,7 +123,7 @@ function Hud.start()
 	---------------------------------------------------------------- big text and results
 	local big = Kit.label("", 72, C.gold, { Font = Kit.heading, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.34), Size = UDim2.new(1, 0, 0, 90), TextXAlignment = Enum.TextXAlignment.Center, TextStrokeTransparency = 0, ZIndex = 6, Parent = gui })
 	local small = Kit.label("", 20, C.text, { Font = Kit.bold, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.34, 62), Size = UDim2.new(1, 0, 0, 30), TextXAlignment = Enum.TextXAlignment.Center, TextStrokeTransparency = 0, ZIndex = 6, Parent = gui })
-	local results = make("TextButton", { Text = "", AutoButtonColor = false, Modal = true, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromOffset(500, 400), BackgroundColor3 = C.window, Visible = false, ZIndex = 8, Parent = gui }, { Kit.corner(24), Kit.stroke(C.ink, 5), Kit.pad(22) })
+	local results = make("TextButton", { Text = "", AutoButtonColor = false, Modal = true, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromOffset(500, 400), BackgroundColor3 = C.window, Visible = false, ZIndex = 8, Parent = gui }, { Kit.corner(12), Kit.stroke(C.line, 3), Kit.pad(22) })
 	local resultBody = make("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 8, Parent = results }, { Kit.list(8) })
 
 	---------------------------------------------------------------- state updates
@@ -151,7 +151,7 @@ function Hud.start()
 			if compound then
 				s.name.Text = compound.name
 				local look = Effects.lookOf(compound.id)
-				s.button.BackgroundColor3 = look.a:Lerp(C.panel, 0.65)
+				s.button.BackgroundColor3 = look.a:Lerp(C.panel, 0.72)
 				s.stroke.Color = look.a
 			end
 		end

@@ -1,5 +1,6 @@
 -- Every tuning number that is not tied to one part, element or compound.
 return {
+	Version = "v3.0", -- shown in the menu, on the loading screen and in the README
 	DataVersion = 1,
 	StartingScrap = 250,
 	MaxScrap = 10_000_000,

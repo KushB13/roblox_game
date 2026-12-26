@@ -1,6 +1,7 @@
 -- Theme and small building blocks shared by every screen.
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
+local Icons = require(script.Parent.Icons)
 local Sounds = require(script.Parent.Parent.Sounds)
 local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
 
@@ -8,22 +9,22 @@ local Kit = {}
 
 local rgb = Color3.fromRGB
 Kit.color = {
-	ink = rgb(24, 32, 64),
-	window = rgb(58, 104, 214),
-	panel = rgb(38, 72, 162),
-	raised = rgb(74, 126, 240),
-	line = rgb(104, 152, 250),
-	text = rgb(255, 255, 255),
-	muted = rgb(198, 216, 255),
-	forge = rgb(255, 162, 38),
-	gold = rgb(255, 214, 74),
-	good = rgb(126, 240, 116),
-	bad = rgb(255, 128, 120),
-	energy = rgb(116, 232, 255),
+	ink = rgb(11, 13, 18),
+	window = rgb(24, 28, 36),
+	panel = rgb(36, 42, 53),
+	raised = rgb(52, 60, 75),
+	line = rgb(74, 85, 105),
+	text = rgb(243, 246, 250),
+	muted = rgb(168, 180, 199),
+	forge = rgb(255, 128, 32),
+	gold = rgb(255, 200, 78),
+	good = rgb(98, 220, 134),
+	bad = rgb(255, 104, 94),
+	energy = rgb(84, 212, 255),
 }
-Kit.heading = Enum.Font.FredokaOne
+Kit.heading = Enum.Font.Oswald
 Kit.body = Enum.Font.GothamMedium
-Kit.bold = Enum.Font.FredokaOne
+Kit.bold = Enum.Font.GothamBold
 
 function Kit.rarity(name: string): Color3
 	local c = Config.RarityColors[name]
@@ -102,13 +103,37 @@ function Kit.outline(thickness: number?)
 	return make("UIStroke", { Name = "Outline", Color = Kit.color.ink, Thickness = thickness or 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual })
 end
 
--- Soft top-to-bottom shading that makes flat colours look moulded.
+-- Brushed-metal shading: a lit top edge falling into shadow.
 local function shading()
-	return make("UIGradient", { Rotation = 90, Color = ColorSequence.new(rgb(255, 255, 255), rgb(206, 212, 232)) })
+	return make("UIGradient", { Rotation = 90, Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, rgb(255, 255, 255)), ColorSequenceKeypoint.new(0.5, rgb(228, 231, 238)), ColorSequenceKeypoint.new(1, rgb(188, 194, 206)),
+	}) })
+end
+
+-- A thin edge that is bright on top and dark below, like a machined plate.
+local function edge(tint: Color3, thickness: number)
+	local line = Kit.stroke(tint, thickness)
+	make("UIGradient", { Rotation = 90, Color = ColorSequence.new(rgb(255, 255, 255), rgb(120, 126, 138)), Parent = line })
+	return line
+end
+
+-- Black and orange warning stripes.
+function Kit.hazard(props): Frame
+	local keys, stripes = {}, 9
+	for i = 0, stripes - 1 do
+		local tint = if i % 2 == 0 then Kit.color.forge else Kit.color.ink
+		table.insert(keys, ColorSequenceKeypoint.new(if i == 0 then 0 else i / stripes + 0.002, tint))
+		table.insert(keys, ColorSequenceKeypoint.new((i + 1) / stripes, tint))
+	end
+	local strip = make("Frame", { Name = "Hazard", BackgroundColor3 = rgb(255, 255, 255), Size = UDim2.fromOffset(126, 7) }, { Kit.corner(2), make("UIGradient", { Rotation = 20, Color = ColorSequence.new(keys) }) })
+	for key, value in props or {} do
+		(strip :: any)[key] = value
+	end
+	return strip
 end
 
 function Kit.panel(props, children): Frame
-	local frame = make("Frame", { BackgroundColor3 = Kit.color.panel }, { Kit.corner(14) })
+	local frame = make("Frame", { BackgroundColor3 = Kit.color.panel }, { Kit.corner(8), edge(Kit.color.line, 1), shading() })
 	for _, child in children or {} do
 		child.Parent = frame
 	end
@@ -118,9 +143,17 @@ function Kit.panel(props, children): Frame
 	return frame
 end
 
--- The big framed box that menus live in.
+-- The big framed plate that menus live in, held on with four bolts.
 function Kit.window(props): Frame
-	local frame = make("Frame", { Active = true, BackgroundColor3 = Kit.color.window }, { Kit.corner(24), Kit.stroke(Kit.color.ink, 5), Kit.pad(20), shading() })
+	local frame = make("Frame", { Active = true, BackgroundColor3 = Kit.color.window }, { Kit.corner(12), edge(Kit.color.line, 3), Kit.pad(20), shading() })
+	for _, x in { 0, 1 } do
+		for _, y in { 0, 1 } do
+			local bolt = make("Frame", {
+				Name = "Bolt", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(x, x * 20 - 10, y, y * 20 - 10), Size = UDim2.fromOffset(9, 9), BackgroundColor3 = Kit.color.line, Parent = frame,
+			}, { Kit.corner(5), Kit.stroke(Kit.color.ink, 1) })
+			make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(6, 1), Rotation = 35 + x * 50 + y * 25, BackgroundColor3 = Kit.color.ink, Parent = bolt })
+		end
+	end
 	for key, value in props do
 		(frame :: any)[key] = value
 	end
@@ -130,8 +163,8 @@ end
 function Kit.scroller(props, layout: Instance): ScrollingFrame
 	local frame = make("ScrollingFrame", {
 		BackgroundTransparency = 1,
-		ScrollBarThickness = 8,
-		ScrollBarImageColor3 = Kit.color.text,
+		ScrollBarThickness = 6,
+		ScrollBarImageColor3 = Kit.color.forge,
 		CanvasSize = UDim2.new(),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		ScrollingDirection = Enum.ScrollingDirection.Y,
@@ -142,7 +175,24 @@ function Kit.scroller(props, layout: Instance): ScrollingFrame
 	return frame
 end
 
-local FILLS = { primary = rgb(74, 200, 72), blue = rgb(48, 164, 255), plain = rgb(74, 126, 240), danger = rgb(240, 78, 72), off = rgb(116, 128, 160) }
+local FILLS = { primary = Kit.color.forge, blue = rgb(38, 104, 204), plain = Kit.color.raised, danger = rgb(196, 52, 46), off = rgb(38, 42, 51) }
+local INKS = { primary = rgb(28, 14, 4), blue = Kit.color.text, plain = Kit.color.text, danger = Kit.color.text, off = rgb(132, 143, 162) }
+
+-- The text colour that reads best on a button of this style.
+function Kit.on(style: string): Color3
+	return INKS[style]
+end
+
+-- Marks one button of a row as chosen.
+function Kit.select(button: TextButton, chosen: boolean)
+	local back = if chosen then FILLS.primary else Kit.color.panel
+	button.BackgroundColor3 = back
+	button.TextColor3 = if chosen then INKS.primary else Kit.color.text
+	local icon = button:FindFirstChild("Icon")
+	if icon then
+		Icons.tint(icon, if chosen then INKS.primary else Kit.color.forge, back)
+	end
+end
 
 -- style: "primary", "blue", "plain", "danger" or "off"
 function Kit.button(text: string, style: string, props, onClick): TextButton
@@ -152,22 +202,25 @@ function Kit.button(text: string, style: string, props, onClick): TextButton
 		BackgroundColor3 = FILLS[style],
 		Font = Kit.bold,
 		Text = text,
-		TextSize = 17,
+		TextSize = 16,
 		TextWrapped = true,
-		TextColor3 = if style == "off" then rgb(214, 220, 236) else Kit.color.text,
+		TextColor3 = INKS[style],
 		Size = UDim2.fromOffset(150, 44),
-	}, { Kit.stroke(Kit.color.ink, 3), Kit.corner(12), Kit.outline(1.6), shading(), squash })
+	}, { edge(if style == "primary" then rgb(255, 196, 128) else Kit.color.line, 1.5), Kit.corner(7), shading(), squash })
 	for key, value in props or {} do
 		(button :: any)[key] = value
 	end
-	button.MouseButton1Down:Connect(function()
-		Kit.tween(squash, 0.06, { Scale = 0.94 })
-	end)
-	local function release()
-		Kit.tween(squash, 0.12, { Scale = 1 })
+	local function size(scale: number, seconds: number)
+		return function()
+			Kit.tween(squash, seconds, { Scale = scale })
+		end
 	end
-	button.MouseButton1Up:Connect(release)
-	button.MouseLeave:Connect(release)
+	if style ~= "off" then
+		button.MouseEnter:Connect(size(1.03, 0.1))
+		button.MouseButton1Down:Connect(size(0.95, 0.05))
+		button.MouseButton1Up:Connect(size(1, 0.12))
+		button.MouseLeave:Connect(size(1, 0.12))
+	end
 	button.Activated:Connect(function()
 		Sounds.play(if style == "off" then "bad" else "click")
 		if onClick then
@@ -177,18 +230,34 @@ function Kit.button(text: string, style: string, props, onClick): TextButton
 	return button
 end
 
--- Progress bar. Returns the frame and a setter: set(fraction, text?)
+-- A square button that shows only an icon.
+function Kit.iconButton(icon: string, style: string, props, onClick): TextButton
+	local button = Kit.button("", style, props, onClick)
+	local size = math.floor(math.min(button.Size.X.Offset, button.Size.Y.Offset) * 0.46)
+	Icons.new(icon, size, INKS[style], FILLS[style], { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Parent = button })
+	return button
+end
+
+-- Progress bar. Returns the frame and a setter: set(fraction, text?). Losses leave a pale trail that drains away.
 function Kit.bar(tint: Color3, props)
-	local fill = make("Frame", { BackgroundColor3 = tint, Size = UDim2.fromScale(0, 1) }, { Kit.corner(9), shading() })
+	local trail = make("Frame", { Name = "Trail", BackgroundColor3 = rgb(255, 236, 214), BackgroundTransparency = 0.25, Size = UDim2.fromScale(0, 1) }, { Kit.corner(4) })
+	local fill = make("Frame", { Name = "Fill", BackgroundColor3 = tint, Size = UDim2.fromScale(0, 1), ZIndex = 2 }, { Kit.corner(4), shading() })
 	local text = Kit.label("", 14, Kit.color.text, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, Font = Kit.bold, ZIndex = 3 })
-	Kit.outline(1.6).Parent = text
-	local frame = make("Frame", { BackgroundColor3 = Kit.color.ink, Size = UDim2.new(1, 0, 0, 18) }, { Kit.corner(9), Kit.stroke(Kit.color.ink, 2), fill, text })
+	Kit.outline(1.5).Parent = text
+	local frame = make("Frame", { BackgroundColor3 = Kit.color.ink, Size = UDim2.new(1, 0, 0, 18) }, { Kit.corner(4), Kit.stroke(Kit.color.line, 1), trail, fill, text })
 	for key, value in props or {} do
 		(frame :: any)[key] = value
 	end
+	local shown = 0
 	return frame, function(fraction: number, caption: string?)
-		fill.Size = UDim2.fromScale(math.clamp(fraction, 0, 1), 1)
+		fraction = math.clamp(fraction, 0, 1)
 		text.Text = caption or ""
+		if fraction ~= shown then
+			local size = UDim2.fromScale(fraction, 1)
+			Kit.tween(fill, 0.12, { Size = size })
+			Kit.tween(trail, if fraction < shown then 0.7 else 0.05, { Size = size })
+			shown = fraction
+		end
 	end
 end
 
@@ -225,6 +294,7 @@ function Kit.screen(name: string, order: number)
 		end
 	end
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(resize)
+	resize()
 	return gui, function(f)
 		table.insert(onResize, f)
 		resize()

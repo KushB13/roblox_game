@@ -161,7 +161,7 @@ return function(page: Frame, ctx)
 			Kit.label(value, 14, C.text, { Font = Kit.bold, Position = UDim2.fromScale(0.6, 0), Size = UDim2.new(0.4, 0, 1, 0), TextXAlignment = Enum.TextXAlignment.Right, Parent = line })
 		end
 		for name, button in tabButtons do
-			button.BackgroundColor3 = if name == slot then C.forge else C.raised
+			Kit.select(button, name == slot)
 		end
 		Kit.clear(list)
 		if slot == "Paint" then

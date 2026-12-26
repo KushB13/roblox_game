@@ -159,8 +159,7 @@ return function(page: Frame, _ctx)
 		showCrucible(p)
 
 		for name, button in tabs do
-			button.BackgroundColor3 = if name == tab then C.forge else C.raised
-			button.TextColor3 = C.text
+			Kit.select(button, name == tab)
 		end
 		Kit.clear(list)
 		local shown, forged = 0, 0

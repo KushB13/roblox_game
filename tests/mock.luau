@@ -528,6 +528,20 @@ local function meshPart(content)
 	return part
 end
 
+---------------------------------------------------------------- source files
+-- Every file is read once per run. Lune 0.8.9 now and then hangs on file reads made late in a
+-- run, and each world would otherwise read all of src/ again.
+local disk = {}
+for _, name in { "readDir", "isDir", "readFile" } do
+	local seen = {}
+	disk[name] = function(path)
+		if seen[path] == nil then
+			seen[path] = fs[name](path)
+		end
+		return seen[path]
+	end
+end
+
 ---------------------------------------------------------------- services
 local function randomLibrary()
 	local R = {}
@@ -790,9 +804,9 @@ function Mock.world(options)
 
 	-- Loads src/ into the tree exactly the way default.project.json maps it.
 	local function loadTree(path, parent)
-		for _, entry in fs.readDir(path) do
+		for _, entry in disk.readDir(path) do
 			local full = path .. "/" .. entry
-			if fs.isDir(full) then
+			if disk.isDir(full) then
 				local folder = create("Folder", entry)
 				folder.Parent = parent
 				loadTree(full, folder)
@@ -805,7 +819,7 @@ function Mock.world(options)
 					class, name = "LocalScript", name:gsub("%.client$", "")
 				end
 				local s = create(class, name)
-				raw[s].source, raw[s].path = fs.readFile(full), full
+				raw[s].source, raw[s].path = disk.readFile(full), full
 				s.Parent = parent
 			end
 		end

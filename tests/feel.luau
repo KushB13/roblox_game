@@ -189,4 +189,99 @@ T.test("music keeps time, stays in key and never repeats a bar four times", func
 	end
 end)
 
+T.test("the rulebook is complete and RULEBOOK.md matches it", function()
+	local fs = require("@lune/fs")
+	local world = Mock.world()
+	local shared = world.game:GetService("ReplicatedStorage").Shared
+	local vm = world.vm()
+	local book, version = vm.require(shared.Rulebook), vm.require(shared.Config).Version
+	local Icons = world.vm(world.join(9)).require(world.loadClient(world.game:GetService("StarterPlayer")).UI.Icons)
+	local out = { `# Robot Forge {version} rulebook`, "", "The game shows this same text under **Menu > Rulebook**.", "" }
+	for _, chapter in book do
+		assert(Icons.shapes[chapter.icon], `no icon {chapter.icon}`)
+		table.insert(out, `## {chapter.title}\n`)
+		for _, section in chapter.sections do
+			table.insert(out, `### {section[1]}\n`)
+			assert(#section[2] > 0, section[1])
+			for _, line in section[2] do
+				assert(not line:find("nil") and not line:find("table:"), line)
+				table.insert(out, `- {line}`)
+			end
+			table.insert(out, "")
+		end
+	end
+	local text = table.concat(out, "\n")
+	if table.find(require("@lune/process").args, "write") then
+		fs.writeFile("RULEBOOK.md", text)
+	end
+	assert(fs.isFile("RULEBOOK.md") and fs.readFile("RULEBOOK.md") == text, "RULEBOOK.md is out of date: run `lune run tests/feel -- write`")
+end)
+
+T.test("the tutorial can be finished, saved and replayed", function()
+	local world, vm, tree, p, server = client()
+	local State, Menu, RobotMenu = vm.require(tree.State), vm.require(tree.UI.Menu), vm.require(tree.UI.RobotMenu)
+	local Tutorial = vm.require(tree.UI.Tutorial)
+	local card = p.PlayerGui.ForgeTutorial.Tutorial
+	assert(not p.PlayerGui:FindFirstChild("ForgeLoading"), "title screen never left")
+	local function at(n)
+		world.advance(1.5)
+		assert(#Mock.errors == 0, Mock.errors[1])
+		local now = State.profile.settings.tutorial
+		assert(now == n, `expected step {n}, on step {now}`)
+	end
+	at(1)
+	assert(card.Visible, "card hidden")
+	RobotMenu.open()
+	at(2)
+	RobotMenu.close()
+	assert(world.call(State.act, "pilot"))
+	at(3)
+	local root = p.Character.PrimaryPart
+	for _ = 1, 14 do
+		root.CFrame = vm.env.CFrame.new(root.Position + vm.env.Vector3.new(8, 0, 0))
+		world.advance(0.2)
+	end
+	at(4)
+	assert(world.call(State.act, "practice"))
+	at(5)
+	assert(State.battle, "no battle")
+	-- Stand in for three hits; the battle itself is covered by the boot tests.
+	State.battle.hud = table.clone(State.battle.hud or {})
+	State.battle.hud.hits = 3
+	world.advance(0.15)
+	assert(State.profile.settings.tutorial == 6, `on step {State.profile.settings.tutorial}`)
+	world.advance(1)
+	world.call(State.act, "forfeit")
+	world.advance(14)
+	at(7)
+	assert(State.battle == nil)
+	assert(world.call(State.act, "buyUpgrade", "Health"))
+	at(8)
+	Menu.open("Elements")
+	at(0)
+	Menu.close()
+	world.advance(0.3)
+	assert(not card.Visible, "card stays after the end")
+	-- Replay from the settings.
+	assert(world.call(State.act, "setSetting", { name = "tutorial", value = 1 }))
+	at(1)
+	assert(card.Visible)
+	Tutorial.set(0) -- the Skip button
+	at(0)
+	assert(server)
+end)
+
+T.test("fast graphics switches the costly lighting off and on again", function()
+	local world, vm, tree = client()
+	local State = vm.require(tree.State)
+	local Lighting = world.game:GetService("Lighting")
+	assert(Lighting.GlobalShadows == true)
+	for _, on in { true, false } do
+		assert(world.call(State.act, "setSetting", { name = "fast", value = on }))
+		world.advance(1)
+		assert(Lighting.GlobalShadows == not on)
+		assert(Lighting:FindFirstChildOfClass("DepthOfFieldEffect").Enabled == not on)
+	end
+end)
+
 T.finish()

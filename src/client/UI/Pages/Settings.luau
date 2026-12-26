@@ -5,7 +5,9 @@ local C = Kit.color
 local TOGGLES = {
 	{ "firstPerson", "First-person battles", "See the fight through your robot's eyes. Press V to switch at any time." },
 	{ "shake", "Camera shake", "Shake the view on heavy hits." },
-	{ "sound", "Sound effects", "Menu and battle sounds." },
+	{ "sound", "Sound effects", "Footsteps, weapons, impacts and menu sounds." },
+	{ "music", "Music", "The island and battle soundtrack." },
+	{ "fast", "Fast graphics", "Turns off shadows and blur and thins out effects. Use it if the game feels slow." },
 }
 
 return function(page: Frame, _ctx)
@@ -30,6 +32,9 @@ return function(page: Frame, _ctx)
 				State.act("setSetting", { name = "sensitivity", value = p.settings.sensitivity + step })
 			end)
 		end
+		Kit.button("Replay", "plain", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(1, 0.5), Size = UDim2.fromOffset(110, 44), Parent = row("Tutorial", "Go through the first steps again.", 72) }, function()
+			State.act("setSetting", { name = "tutorial", value = 1 })
+		end)
 		row("Controls: keyboard and mouse", "WASD to move, Space to jump, hold left mouse to attack. Q, E and R use compounds. V changes the camera. M opens this menu in the Forge.", 92)
 		row("Controls: gamepad", "Left stick to move, right stick to look, RT to attack. X, Y and B use compounds. D-pad up changes the camera.", 92)
 		row("Controls: touch", "Use the on-screen attack and compound buttons. Aim by turning the camera; shots lean toward a nearby target.", 92)
