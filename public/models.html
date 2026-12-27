@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Volt Derby 3D models</title>
+<meta name="claude:search" content="A 3D model viewer for the game Volt Derby. Pick one of six original rocket cars, the ball or the full dockside stadium, then drag to turn it and scroll to zoom. Cars can be shown in blue or orange.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Big+Shoulders:wght@700;900&display=swap">
+<link rel="stylesheet" href="css/game.css">
+<style>
+.top{position:fixed;left:24px;top:18px;pointer-events:none;background:var(--panel);padding:10px 20px 12px;border-radius:4px 20px}.top h1{font:900 clamp(38px,6vw,64px)/.95 var(--big)}.top p{color:#dff0ec}
+.pick{position:fixed;left:0;right:0;bottom:0;padding:14px 20px 18px;background:var(--panel);display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.pick button{min-height:46px;padding:5px 17px;background:#ffffff14;border-radius:4px 14px;font:700 21px/1 var(--big)}.pick .on{background:var(--sun);color:var(--deep)}.pick i{width:1px;background:var(--line)}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div class="top"><h1 id="name">Kestrel</h1><p>Drag to turn, scroll or pinch to zoom</p></div>
+<div class="pick" id="pick"></div>
+<script type="module">
+import * as T from './vendor/three.module.js';
+import { OrbitControls } from './vendor/OrbitControls.js';
+import { ITEMS } from './shared/catalog.js';
+import { buildCar } from './js/cars.js';
+import { buildArena, buildBall } from './js/arena.js';
+const gl = new T.WebGLRenderer({ canvas: document.querySelector('#gl'), antialias: true });
+gl.shadowMap.enabled = true; gl.toneMapping = T.ACESFilmicToneMapping; gl.toneMappingExposure = 1.12;
+const LOOK = { kestrel: { decal: 'slash' }, ingot: { decal: 'twin', wheels: 'knob', topper: 'cone', accent: 5 }, pip: { decal: 'spots', wheels: 'disc', topper: 'prop', accent: 0, blue: 3 }, mudlark: { wheels: 'knob', accent: 2, topper: 'duck' }, sable: { decal: 'waves', wheels: 'halo', accent: 4, blue: 2 }, bento: { decal: 'teeth', wheels: 'cog', topper: 'fish', accent: 7, blue: 1 } };
+const cam = new T.PerspectiveCamera(32, 1, .5, 1200), ctl = new OrbitControls(cam, gl.domElement); ctl.enableDamping = true;
+const world = new T.Scene(); world.fog = new T.Fog('#3f8188', 260, 620); let arena, cur, id = 'kestrel', team = 0, spin = true;
+ctl.addEventListener('start', () => { spin = false; });
+const names = [...ITEMS.body.map((b) => [b.id, b.name]), ['ball', 'Ball'], ['stadium', 'Stadium']];
+function load() {
+  if (cur) world.remove(cur); cur = null;
+  if (id === 'ball') { cur = buildBall(); cur.position.y = 4; } else if (id !== 'stadium') { cur = buildCar({ ...LOOK[id], body: id }, team); cur.position.y = 1.6; }
+  if (cur) world.add(cur);
+  const far = id === 'stadium'; spin = !far; ctl.maxDistance = far ? 260 : 60; ctl.minDistance = far ? 40 : 8; ctl.maxPolarAngle = 1.52;
+  const k = Math.max(1, 1.5 / cam.aspect); ctl.target.set(0, far ? 22 : id === 'ball' ? 4 : 1.4, 0); cam.position.set(far ? 36 : 9, far ? 48 : id === 'ball' ? 10 : 6, (far ? 165 : id === 'ball' ? 24 : 17) * k);
+  document.querySelector('#name').textContent = names.find((n) => n[0] === id)[1];
+  const mk = (t, on, f) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.className = on ? 'on' : ''; b.onclick = f; return b; };
+  document.querySelector('#pick').replaceChildren(...names.map(([k, n]) => mk(n, k === id, () => { id = k; load(); })), document.createElement('i'), ...['Blue', 'Orange'].map((n, i) => mk(n, i === team, () => { team = i; load(); })));
+}
+const size = () => { gl.setPixelRatio(Math.min(devicePixelRatio, 2)); gl.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); };
+addEventListener('resize', size);
+await Promise.race([document.fonts.load('900 40px "Big Shoulders"'), new Promise((r) => setTimeout(r, 2500))]).catch(() => {});
+arena = buildArena(world); size(); load();
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches; let old = 0;
+gl.setAnimationLoop((t) => { const dt = Math.min(.1, (t - old) / 1000); old = t; if (cur && spin && !still) cur.rotation.y += dt * .5; arena.update(t / 1000, dt); ctl.update(); gl.render(world, cam); });
+</script>
+</body>
+</html>

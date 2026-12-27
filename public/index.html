@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Volt Derby</title>
+<meta name="claude:search" content="Volt Derby is a side-view rocket-car football game. Drive, double jump, flip and boost through the air to knock the ball into the other team's goal, in 2v2 or 1v1 with bots or online with a room code. Blue and orange teams play in a dockside stadium at dusk, and cars can be customised in a garage.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Big+Shoulders:wght@700;900&display=swap">
+<link rel="stylesheet" href="css/game.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="tags"></div>
+<div id="hud" hidden>
+  <div class="board"><b class="s0">0</b><span class="clock">2:00</span><b class="s1">0</b><em class="sub"></em></div>
+  <div class="feed"></div>
+  <div class="call"><strong></strong><span></span></div>
+  <div class="gauge"><svg viewBox="0 0 120 120" aria-hidden="true"><path class="g0" d="M27 93A47 47 0 1 1 93 93"/><path class="g1" d="M27 93A47 47 0 1 1 93 93" pathLength="100"/></svg><b>100</b><span>Boost</span><i class="jump">Flip ready</i></div>
+  <div class="net"></div>
+  <button class="menu" type="button">Menu</button>
+  <div class="touch"><div class="stick"><i></i></div><div class="pads"><button data-k="r" type="button">Roll</button><button data-k="b" type="button">Boost</button><button data-k="j" type="button">Jump</button></div></div>
+</div>
+<main id="ui"></main>
+<p id="toast" role="status"></p>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
