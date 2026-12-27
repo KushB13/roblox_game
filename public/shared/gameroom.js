@@ -53,7 +53,7 @@ export class GameRoom {
     if (!m) return;
     if (a === 'chat' && CHATS[v] && (m.chatT || 0) <= this.clockAll()) { m.chatT = this.clockAll() + 1; this.push('chat', { n: m.name, k: m.team, c: v }); }
     else if (a === 'skip') m.skip = true;
-    else if (a === 'reset' && this.kind === 'free' && this.sim) { const c = this.sim.cars[0]; this.sim.ball = { x: Math.max(-60, Math.min(60, c.x + c.f * 14)), y: 16, vx: 0, vy: 0, a: 0, w: 0, out: 0 }; }
+    else if (a === 'reset' && this.kind === 'free' && this.sim) { const c = this.sim.cars[0]; this.sim.ball = { x: Math.max(-60, Math.min(60, c.x + c.f * 14)), y: 16, vx: 0, vy: 0, a: 0, w: 0, out: 0, safe: 0 }; }
     else if (this.state === 'lobby') {
       if (a === 'team' && this.kind === 'private' && this.teamCount(1 - m.team) < this.size / 2) { m.team = 1 - m.team; this.rev++; }
       if (a === 'start' && id === this.host && this.kind !== 'quick') this.start();

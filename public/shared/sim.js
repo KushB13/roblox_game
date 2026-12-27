@@ -11,7 +11,7 @@ export const T = {
 };
 // Numeric per-car state, in wire order.
 export const CF = ['x', 'y', 'vx', 'vy', 'a', 'w', 'b', 'f', 'g', 'nx', 'ny', 'dj', 'jd', 'at', 'jt', 'fl', 'fs', 'dead', 'hc', 'pj', 'pr', 'cd', 'bo', 'rf'];
-export const BF = ['x', 'y', 'vx', 'vy', 'a', 'w', 'out'];
+export const BF = ['x', 'y', 'vx', 'vy', 'a', 'w', 'out', 'safe'];
 export const NOIN = Object.freeze({ x: 0, y: 0, j: 0, b: 0, r: 0 });
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -32,7 +32,7 @@ export function placeCar(c, x, f) {
 export function kickoff(s) {
   const sp = SPAWN[s.cars.length] || [[-30, 1]];
   s.cars.forEach((c, i) => placeCar(c, sp[i][0], sp[i][1]));
-  s.ball = { x: 0, y: 16, vx: 0, vy: 0, a: 0, w: 0, out: 0 };
+  s.ball = { x: 0, y: 16, vx: 0, vy: 0, a: 0, w: 0, out: 0, safe: 2.5 };   // no wrecks for 2.5 s after a kickoff
 }
 
 // Every boundary near (x, y): calls cb(distance, nx, ny, isPoint).
@@ -267,7 +267,7 @@ function carCar(s, p, q) {
     nx /= d; ny /= d;
     const vn = (q.vx - p.vx) * nx + (q.vy - p.vy) * ny;
     for (const [k, v, m] of [[p, q, 1], [q, p, -1]]) {
-      if (k.team !== v.team && Math.hypot(k.vx, k.vy) > T.over && vn < -42 && (Math.cos(k.a) * nx + Math.sin(k.a) * ny) * m > 0.6 && Math.hypot(v.vx, v.vy) < 60) {
+      if (!s.ball.safe && k.team !== v.team && Math.hypot(k.vx, k.vy) > T.over && vn < -42 && (Math.cos(k.a) * nx + Math.sin(k.a) * ny) * m > 0.6 && Math.hypot(v.vx, v.vy) < 60) {
         v.dead = 2.5; emit(s, 'wreck', { c: v.i, by: k.i, x: v.x, y: v.y });
         return;
       }
@@ -284,6 +284,7 @@ function carCar(s, p, q) {
 /** Advance one tick. Each car reads its own `in`. */
 export function step(s) {
   s.tick++;
+  s.ball.safe = Math.max(0, (s.ball.safe || 0) - DT);
   for (const c of s.cars) stepCar(s, c, DT);
   stepBall(s, DT);
   for (const c of s.cars) carBall(s, c);
