@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Astral Warden</title>
+<meta name="claude:search" content="Astral Warden is a 3D action roguelike boss-rush game played in the browser. A hooded mystic with a flowing cape fights five bosses on a rain-soaked neon rooftop at night, using 25 spells, parries, dodges and a whip. It has a relic draft, a training dojo and a wardrobe of capes and spell colours. Works with a touch thumbstick or keyboard and mouse.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#08121e">
+<meta name="color-scheme" content="dark">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="fade"></div><div id="hurt"></div><div id="bars"><i></i><i></i></div>
+
+<div id="hud" hidden>
+  <div id="stickzone"><div id="stick"><i></i></div></div>
+  <div id="top">
+    <div id="you"><div class="bar hp"><i></i><b></b></div><div class="bar mp"><i></i></div><div id="relics"></div></div>
+    <div id="boss"><p id="bname"></p><div class="bar big"><s></s><i></i><span id="notches"></span></div><p id="bstate"></p></div>
+    <div id="rank"><b>D</b><div class="meter"><i></i></div></div>
+  </div>
+  <button id="bpause" class="chip" aria-label="Pause"></button>
+  <div id="act"></div>
+  <div id="pops"></div><div id="banner"></div><div id="nums"></div>
+  <div id="dojobar" hidden><button id="dfire" role="switch" aria-checked="false">Fire at me</button><span id="ddps">0 per second</span><button id="dexit">Leave</button></div>
+  <div id="tips" hidden></div>
+</div>
+<div id="intro"><h2></h2><p></p></div>
+<div id="screen"></div>
+<div id="load"><h1>Astral Warden</h1><div class="bar"><i></i></div><p>Raising the rooftop</p></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
