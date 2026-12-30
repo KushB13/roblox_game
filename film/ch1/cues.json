@@ -1,0 +1,42 @@
+{
+  "title": "The Dropper, chapter 1: Nine seconds",
+  "fps": 24,
+  "end": 92.6,
+  "cuts": { "fall": 0, "aerial": 9.6, "pip": 16.4, "freeze": 17.05, "dot": 24.6, "bucket": 33.5, "five": 41.3, "dive": 55.2, "hay": 57.0, "split": 81.0, "ice": 86.0, "black": 91.5 },
+  "beats": { "crack": 49.2, "arms": 60.5, "heads": 62.5, "tink": 68.3, "click": 73.2, "drop": 84.1 },
+  "vo": { "01": 1.8, "02": 6.1, "03": 10.7, "04": 17.7, "05": 25.2, "06": 34.1, "07": 42.2, "08": 50.3, "09": 55.4, "10": 63.3, "11": 69.3, "12": 74.3, "13": 87.4 },
+  "sounds": {
+    "fall": "epidemic_sound:f6ba4fa6-3c6c-403a-9c66-2caab162830b",
+    "ice": "epidemic_sound:a288455e-08cc-4787-ab8c-515ad8f95c60",
+    "whip": "epidemic_sound:f454005c-ba70-4ce4-b9fd-2e1e15113fd5",
+    "whump": "epidemic_sound:4969f8ba-0853-49d3-8d5f-9787371deb54",
+    "hay": "epidemic_sound:a4fe4f7f-cf3d-4df3-acee-9abc7e57434c",
+    "tink": "epidemic_sound:67324cf9-d1f2-4feb-bce1-f4bc486d8e4e",
+    "stone": "epidemic_sound:70338fd6-c245-4dde-a6b7-6cafbee550c9",
+    "grind": "epidemic_sound:c993c0cb-02d4-4377-a91f-7ab9417dd601",
+    "whoosh": "epidemic_sound:7db97ef1-ff57-4970-a8c2-e3d9dc82e924"
+  },
+  "sfx": [
+    { "file": "fall", "note": "roaring wind, hard in on frame one", "at": 0, "from": 20, "len": 17.05, "db": -21, "in": 0.01, "out": 0.05, "duck": 9 },
+    { "file": "whoosh", "note": "camera whips to Dot", "at": 23.95, "from": 0, "len": 2.2, "db": -27, "duck": 0 },
+    { "file": "whoosh", "note": "camera whips to Bucket", "at": 32.85, "from": 0, "len": 2.2, "db": -27, "duck": 0 },
+    { "file": "whoosh", "note": "wind slams back in", "at": 40.5, "from": 0, "len": 2.38, "db": -19, "duck": 0 },
+    { "file": "fall", "note": "wind back, louder", "at": 41.3, "from": 95, "len": 15.7, "db": -18.5, "in": 0.02, "out": 0.05, "duck": 11, "dip": [49.15, 0.6, 12] },
+    { "file": "whip", "note": "scarf cracks like a whip", "at": 49.0, "from": 0, "len": 1.38, "db": -2, "peak": true },
+    { "file": "whump", "note": "deep whump", "at": 56.95, "from": 0, "len": 2.13, "db": -3, "peak": true },
+    { "file": "hay", "note": "hay bursts", "at": 56.95, "from": 26.75, "len": 2.6, "db": -8, "peak": true, "out": 1.0 },
+    { "file": "hay", "note": "straw pattering down", "at": 58.0, "from": 33.8, "len": 3.0, "db": -16, "peak": true, "in": 0.4, "out": 1.4 },
+    { "file": "hay", "note": "arm 1", "at": 60.4, "from": 6.1, "len": 0.8, "db": -16, "peak": true, "in": 0.02, "out": 0.3 },
+    { "file": "hay", "note": "arm 2", "at": 61.1, "from": 13.25, "len": 0.8, "db": -16, "peak": true, "in": 0.02, "out": 0.3 },
+    { "file": "hay", "note": "arm 3", "at": 61.7, "from": 22.15, "len": 0.8, "db": -16, "peak": true, "in": 0.02, "out": 0.3 },
+    { "file": "hay", "note": "heads up", "at": 62.4, "from": 38.55, "len": 1.2, "db": -13, "peak": true, "in": 0.02, "out": 0.6 },
+    { "file": "fall", "note": "still air in the cavern", "at": 59.5, "from": 40, "len": 13.65, "db": -44, "in": 2.0, "out": 0.05, "duck": 0 },
+    { "file": "tink", "note": "pebble on the helmet", "at": 68.25, "from": 1.47, "len": 0.5, "db": -5, "peak": true, "out": 0.2, "echo": true },
+    { "file": "stone", "note": "heavy stone click under the hay", "at": 73.05, "from": 0, "len": 0.53, "db": -5, "peak": true, "pitch": 0.7, "echo": true },
+    { "file": "stone", "note": "small crack in the ground", "at": 75.45, "from": 0, "len": 0.53, "db": -20, "peak": true, "pitch": 1.25 },
+    { "file": "stone", "note": "small crack in the ground", "at": 76.85, "from": 0, "len": 0.53, "db": -18, "peak": true, "pitch": 1.1 },
+    { "file": "stone", "note": "small crack in the ground", "at": 79.3, "from": 0, "len": 0.53, "db": -16, "peak": true, "pitch": 0.95 },
+    { "file": "grind", "note": "stone grinding apart", "at": 81.0, "from": 0, "len": 4.6, "db": -6, "peak": true, "pitch": 0.85, "out": 1.0 },
+    { "file": "ice", "note": "freezing wind howls up", "at": 81.6, "from": 14, "len": 9.9, "db": -21, "in": 2.0, "out": 0.06, "duck": 11 }
+  ]
+}

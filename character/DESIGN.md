@@ -26,6 +26,18 @@ No other colors, clothes, props worn on the body, or patterns.
 - `rim: true` adds a thin white edge. Use it on dark or busy backgrounds.
 - `shadow: true` adds the soft blue ground shadow.
 
+## His friends
+
+They use his exact body, each with one color and one accessory. Only he has the scarf.
+
+| Name | Color | Accessory |
+| --- | --- | --- |
+| Pip (him) | Navy `#010B33` | White scarf |
+| Dot | Coral pink `#FF7F73` | Round goggles |
+| Bucket | Cream `#F6E8C6` | Iron bucket worn as a helmet |
+
+Draw them with `stickman(pose, { who: 'dot' })` or `{ who: 'bucket' }`.
+
 ## Using him
 
 - **Video editor or slides:** drop in a transparent image from `poses/` (PNG or SVG).
