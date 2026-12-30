@@ -54,7 +54,7 @@ export class UI {
   close() { this.open = null; document.body.classList.remove('over'); $('#screen').innerHTML = ''; this.click = null; }
   menu() {
     const best = save.best.bosses ? `Best run: ${save.best.bosses} of 5 bosses, rank ${save.best.rank}` : 'Five bosses wait on the roof';
-    this.show('menu', `<div><h1>Astral<br>Warden</h1><p class="lead">Five things have come through the sky above the city. You have one roof, a whip of light and 25 spells.</p></div>
+    this.show('menu', `<claude-share></claude-share><div><h1>Astral<br>Warden</h1><p class="lead">Five things have come through the sky above the city. You have one roof, a whip of light and 25 spells.</p></div>
       <nav class="glass"><button class="btn go" id="mstart" data-do="start">Start Boss Gauntlet</button><button class="btn" id="mdojo" data-do="dojo">Training Dojo</button><button class="btn" id="mward" data-do="wardrobe">Sanctum Wardrobe</button><div class="foot"><span>${best}</span><span class="shards">${icon('shard')}${save.shards}</span><button id="mset" data-do="settings" aria-label="Settings">${icon('gear')}</button></div></nav>`);
     this.click = (d) => { G.audio.play('ui'); if (d === 'settings') this.settings(() => this.menu()); else this.act(d); };
   }

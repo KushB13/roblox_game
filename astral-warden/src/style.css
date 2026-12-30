@@ -84,7 +84,7 @@ body:not(.touch) .ab kbd{display:block}
 
 .menu{background:linear-gradient(90deg,rgba(5,12,22,.72),rgba(5,12,22,.1) 48%,transparent);display:flex;flex-direction:column;justify-content:space-between;gap:20px}
 .menu h1{font-size:clamp(46px,11vw,104px);text-shadow:0 0 44px rgba(90,190,255,.45),0 3px 18px #000}
-.menu .lead{max-width:34ch;font-size:18px;color:#cfdef0;margin-top:10px;text-shadow:0 1px 8px #000}
+.menu claude-share{position:absolute;top:calc(14px + var(--st));right:calc(16px + var(--sr));--claude-color:var(--ink)}.menu .lead{max-width:34ch;font-size:18px;color:#cfdef0;margin-top:10px;text-shadow:0 1px 8px #000}
 .menu nav{width:min(400px,100%);padding:14px;display:grid;gap:10px}.menu .foot{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:2px 4px 0;font-size:15px;color:#cfdef0}
 .menu .foot button{width:44px;height:44px;padding:10px;margin:-6px}
 @media(min-width:760px){.menu{padding:calc(5vh + var(--st)) 5vw calc(5vh + var(--sb))}}
