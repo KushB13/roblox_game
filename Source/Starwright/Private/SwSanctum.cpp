@@ -131,7 +131,7 @@ void ASwSanctum::BuildSky()
 	Air->RegisterComponent();
 
 	USkyLightComponent* Fill = Make<USkyLightComponent>();
-	Fill->SetRealTimeCaptureEnabled(true);
+	Fill->bRealTimeCapture = true;
 	Fill->SetIntensity(1.6f);
 	Fill->SetLightColor(FLinearColor(0.72f, 0.78f, 1.f));
 	Fill->RegisterComponent();

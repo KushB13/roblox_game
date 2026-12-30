@@ -77,6 +77,8 @@ private:
 	void OnLook(const FInputActionValue& V);
 	void OnJumpPressed();
 	void OnTimePressed();
+	void OnWardsReleased();
+	void OnPower(FName Name);
 	void MakeInput();
 
 	UPROPERTY() TObjectPtr<UInputMappingContext> Keys;

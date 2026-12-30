@@ -6,6 +6,7 @@
 
 class UInstancedStaticMeshComponent;
 class UPointLightComponent;
+class USoundAttenuation;
 
 /**
  * All sparks, rings, ropes, flashes and sounds. Motes are simulated here and drawn as instanced meshes,
@@ -48,6 +49,7 @@ private:
 	TArray<FFlashState> FlashStates;
 	UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> Layers;
 	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> Lights;
+	UPROPERTY() TObjectPtr<USoundAttenuation> Falloff;
 };
 
 /** Ribbon swept by a blade: keeps the last few edge positions and rebuilds a fading strip from them. */

@@ -9,6 +9,8 @@
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
+#include "Sound/SoundAttenuation.h"
+#include "Sound/SoundBase.h"
 
 ASwFX::ASwFX()
 {
@@ -169,11 +171,18 @@ void ASwFX::Flash(const UObject* Ctx, const FVector& At, const FLinearColor& C, 
 
 void ASwFX::Sound(const UObject* Ctx, const TCHAR* Name, const FVector& At, float Volume, float PitchJitter)
 {
-	if (!Get(Ctx)) { return; }
+	ASwFX* FX = Get(Ctx);
+	if (!FX) { return; }
 	if (USoundBase* S = SwAssets::Sound(Name))
 	{
-		// Falloff is flattened by blending toward 2D volume through distance, so arena fights stay audible.
-		UGameplayStatics::PlaySoundAtLocation(Ctx, S, At, Volume, FMath::FRandRange(1.f - PitchJitter, 1.f + PitchJitter));
+		if (!FX->Falloff)
+		{
+			// Full volume within an arm's reach of the action, fading out over the width of the arena.
+			FX->Falloff = NewObject<USoundAttenuation>(FX);
+			FX->Falloff->Attenuation.AttenuationShapeExtents = FVector(700.f, 0, 0);
+			FX->Falloff->Attenuation.FalloffDistance = 5000.f;
+		}
+		UGameplayStatics::PlaySoundAtLocation(Ctx, S, At, FRotator::ZeroRotator, Volume, FMath::FRandRange(1.f - PitchJitter, 1.f + PitchJitter), 0.f, FX->Falloff);
 	}
 }
 
@@ -215,6 +224,7 @@ void USwBladeTrail::Setup(USceneComponent* InBlade, float InBase, float InTip, c
 	Tip = InTip;
 	SetWorldTransform(FTransform::Identity);
 	UMaterialInstanceDynamic* M = SwAssets::Veil(this, C * 5.f, 0.55f);
+	if (M) { M->SetScalarParameterValue(TEXT("Rim"), 0.f); } // a flat ribbon has no edge to light
 	SetMaterial(0, M ? M : SwAssets::Glow(this, C, 3.f));
 }
 

@@ -111,11 +111,12 @@ void ASwCharacter::MakeInput()
 	Bind(EKeys::A, false, true);
 	Keys->MapKey(Action(TEXT("Look"), EInputActionValueType::Axis2D), EKeys::Mouse2D);
 
-	const TPair<const TCHAR*, FKey> Buttons[] = {
+	struct FButton { const TCHAR* Name; FKey Key; };
+	const FButton Buttons[] = {
 		{TEXT("Jump"), EKeys::SpaceBar}, {TEXT("Blades"), EKeys::LeftMouseButton}, {TEXT("Wards"), EKeys::RightMouseButton},
 		{TEXT("Lash"), EKeys::E}, {TEXT("Gates"), EKeys::Q}, {TEXT("Echoes"), EKeys::C}, {TEXT("Time"), EKeys::T}, {TEXT("TimeMode"), EKeys::Tab},
 		{TEXT("Well"), EKeys::One}, {TEXT("Prism"), EKeys::Two}, {TEXT("Spears"), EKeys::Three}, {TEXT("Steps"), EKeys::R}, {TEXT("Interact"), EKeys::F}};
-	for (const auto& B : Buttons) { Keys->MapKey(Action(B.Key, EInputActionValueType::Boolean), B.Value); }
+	for (const FButton& B : Buttons) { Keys->MapKey(Action(B.Name, EInputActionValueType::Boolean), B.Key); }
 }
 
 void ASwCharacter::PawnClientRestart()
@@ -148,21 +149,27 @@ void ASwCharacter::SetupPlayerInputComponent(UInputComponent* In)
 	E->BindAction(Actions[TEXT("Jump")].Get(), ETriggerEvent::Completed, this, &ACharacter::StopJumping);
 	E->BindAction(Actions[TEXT("Time")].Get(), ETriggerEvent::Started, this, &ASwCharacter::OnTimePressed);
 	E->BindAction(Actions[TEXT("Interact")].Get(), ETriggerEvent::Started, this, &ASwCharacter::Interact);
-	auto Press = [&](const TCHAR* Name, ETriggerEvent When, TFunction<void()> Fn)
+	E->BindAction(Actions[TEXT("Wards")].Get(), ETriggerEvent::Completed, this, &ASwCharacter::OnWardsReleased);
+	for (const TCHAR* Name : {TEXT("Blades"), TEXT("Wards"), TEXT("Lash"), TEXT("Gates"), TEXT("Echoes"), TEXT("TimeMode"), TEXT("Well"), TEXT("Prism"), TEXT("Spears"), TEXT("Steps")})
 	{
-		E->BindActionValueLambda(Actions[Name].Get(), When, [Fn = MoveTemp(Fn)](const FInputActionValue&) { Fn(); });
-	};
-	Press(TEXT("Blades"), ETriggerEvent::Started, [this] { Sorcery->PressBlades(); });
-	Press(TEXT("Wards"), ETriggerEvent::Started, [this] { Sorcery->RaiseWards(); });
-	Press(TEXT("Wards"), ETriggerEvent::Completed, [this] { Sorcery->LowerWards(); });
-	Press(TEXT("Lash"), ETriggerEvent::Started, [this] { Sorcery->CastLash(); });
-	Press(TEXT("Gates"), ETriggerEvent::Started, [this] { Sorcery->CastGates(); });
-	Press(TEXT("Echoes"), ETriggerEvent::Started, [this] { Sorcery->CastEchoes(); });
-	Press(TEXT("TimeMode"), ETriggerEvent::Started, [this] { Hourwheel->ToggleMode(); });
-	Press(TEXT("Well"), ETriggerEvent::Started, [this] { Spells->CastTomeSpell(sw::ESpell::GravityWell); });
-	Press(TEXT("Prism"), ETriggerEvent::Started, [this] { Spells->CastTomeSpell(sw::ESpell::PrismShatter); });
-	Press(TEXT("Spears"), ETriggerEvent::Started, [this] { Spells->CastTomeSpell(sw::ESpell::SpearBarrage); });
-	Press(TEXT("Steps"), ETriggerEvent::Started, [this] { Spells->CastTomeSpell(sw::ESpell::SkySteps); });
+		E->BindAction(Actions[Name].Get(), ETriggerEvent::Started, this, &ASwCharacter::OnPower, FName(Name));
+	}
+}
+
+void ASwCharacter::OnWardsReleased() { Sorcery->LowerWards(); }
+
+void ASwCharacter::OnPower(FName Name)
+{
+	if (Name == TEXT("Blades")) { Sorcery->PressBlades(); }
+	else if (Name == TEXT("Wards")) { Sorcery->RaiseWards(); }
+	else if (Name == TEXT("Lash")) { Sorcery->CastLash(); }
+	else if (Name == TEXT("Gates")) { Sorcery->CastGates(); }
+	else if (Name == TEXT("Echoes")) { Sorcery->CastEchoes(); }
+	else if (Name == TEXT("TimeMode")) { Hourwheel->ToggleMode(); }
+	else if (Name == TEXT("Well")) { Spells->CastTomeSpell(sw::ESpell::GravityWell); }
+	else if (Name == TEXT("Prism")) { Spells->CastTomeSpell(sw::ESpell::PrismShatter); }
+	else if (Name == TEXT("Spears")) { Spells->CastTomeSpell(sw::ESpell::SpearBarrage); }
+	else if (Name == TEXT("Steps")) { Spells->CastTomeSpell(sw::ESpell::SkySteps); }
 }
 
 void ASwCharacter::OnMove(const FInputActionValue& V)
@@ -269,12 +276,12 @@ void ASwCharacter::Tick(float Dt)
 		DashLeft -= Dt;
 		M->Velocity = DashDir * FTune::DashSpeed;
 		ASwFX::Line(this, Figure->Hand(true), Figure->Hand(false), SpellColor(sw::ESpell::Blades), 3, 0.4f, 6.f, 8.f);
-		if (DashLeft <= 0.f) { M->MaxFlySpeed = FTune::HoverSpeed; }
+		if (DashLeft <= 0.f) { M->MaxFlySpeed = FTune::HoverSpeed; M->Velocity = DashDir * FTune::HoverSpeed; } // no long coast past the ledge
 	}
 	else if (HoverLeft > 0.f && !bDriven)
 	{
 		HoverLeft -= Dt;
-		M->Velocity.Z = FMath::FInterpTo(M->Velocity.Z, -40.f, Dt, 8.f);
+		M->Velocity.Z = FMath::FInterpTo(float(M->Velocity.Z), -40.f, Dt, 8.f);
 		if (FMath::FRand() < 0.5f) { ASwFX::Burst(this, Feet(), SpellColor(sw::ESpell::Blades), 1, 120.f, 0.4f, 5.f, 200.f); }
 		if (HoverLeft <= 0.f) { RestoreMovement(); M->SetMovementMode(MOVE_Falling); }
 	}
@@ -302,10 +309,13 @@ void ASwCharacter::Tick(float Dt)
 	if (IsAlive())
 	{
 		if (SinceHurt > 6.f) { Health->Heal(9.f * Dt); }
-		if (Here.Z < sw::MakeLayout().KillZ && !Hourwheel->IsRewinding())
+		ASwGameMode* GM = ASwGameMode::Get(this);
+		if (GM && GM->Sanctum() && Here.Z < GM->Sanctum()->Layout().KillZ && !Hourwheel->IsRewinding())
 		{
-			ReceiveHit(25.f, Here, nullptr);
-			if (ASwGameMode* GM = ASwGameMode::Get(this)) { GM->ReturnHero(); }
+			Health->Take(FMath::Min(25.f, Health->Health - 1.f)); // a fall costs health but never the last of it
+			SinceHurt = 0.f;
+			HurtFlash = 1.f;
+			GM->ReturnHero();
 		}
 	}
 	else
@@ -344,7 +354,7 @@ ESwHit ASwCharacter::ReceiveHit(float Damage, const FVector& From, ASwEnemy* Mel
 		const bool bParried = Sorcery->Ward().IsParrying(Now);
 		Sorcery->OnWardStruck(bParried, From);
 		if (bParried) { return ESwHit::Parried; }
-		Health->Take(FMath::Min(Damage * sw::FWardState::BlockedDamageScale, FMath::Max(0.f, Health->Health - 1.f))); // a held ward never lets a blow kill
+		Health->Take(FMath::Min(Damage * float(sw::FWardState::BlockedDamageScale), FMath::Max(0.f, Health->Health - 1.f))); // a held ward never lets a blow kill
 		SinceHurt = 0.f;
 		return ESwHit::Blocked;
 	}
@@ -361,7 +371,7 @@ ESwHit ASwCharacter::ReceiveHit(float Damage, const FVector& From, ASwEnemy* Mel
 		GetCharacterMovement()->DisableMovement();
 		DownFor = 0.f;
 		Figure->Play(sw::EAct::Down);
-		if (ASwGameMode* GM = ASwGameMode::Get(this)) { GM->Banner(TEXT("The light gutters"), TEXT("Returning to the courtyard"), SwColor::Shadow, 2.8f); }
+		if (ASwGameMode* GM = ASwGameMode::Get(this)) { GM->Banner(TEXT("The light gutters"), TEXT("The Sanctum pulls you back"), SwColor::Shadow, 2.8f); }
 	}
 	else if (Damage >= 15.f && !Sorcery->Combo().IsSwinging() && !bDriven)
 	{

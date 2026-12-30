@@ -112,7 +112,7 @@ void USwHourwheelComponent::TickDial(float Dt)
 {
 	DialShow = FMath::Max(0.f, DialShow - Dt);
 	const float Want = DialShow > 0.f ? 1.f : 0.f;
-	const float Scale = FMath::FInterpTo(DialRoot->GetRelativeScale3D().X, Want, Dt, 12.f);
+	const float Scale = FMath::FInterpTo(float(DialRoot->GetRelativeScale3D().X), Want, Dt, 12.f);
 	DialRoot->SetRelativeScale3D(FVector(FMath::Max(Scale, 0.01f)));
 	DialRoot->SetVisibility(Scale > 0.03f, true);
 	if (Scale <= 0.03f) { return; }

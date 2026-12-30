@@ -83,7 +83,7 @@ void ASwEnemy::Bind(float Seconds)
 void ASwEnemy::PullToward(const FVector& Point, float Speed, float Dt)
 {
 	const FVector To = Point - GetActorLocation();
-	const float Step = FMath::Min(Speed * Give() * Dt, FMath::Max(0.f, To.Size() - 40.f));
+	const float Step = FMath::Min(Speed * Give() * Dt, FMath::Max(0.f, float(To.Size()) - 40.f));
 	AddActorWorldOffset(To.GetSafeNormal() * Step, true);
 }
 

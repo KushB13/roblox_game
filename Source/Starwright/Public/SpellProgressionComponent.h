@@ -25,8 +25,8 @@ public:
 	void Refund(sw::ESpell S) { Book.Refund(S); }
 	bool CastTomeSpell(sw::ESpell S);
 
-	/** Unlocks everything. Console: `ke * UnlockAllSpells`. */
-	UFUNCTION(BlueprintCallable, Exec, Category = "Starwright") void UnlockAllSpells();
+	/** Unlocks everything. Console: SwUnlock. */
+	UFUNCTION(BlueprintCallable, Category = "Starwright") void UnlockAllSpells();
 	UPROPERTY(BlueprintAssignable, Category = "Starwright") FSwSpellUnlocked OnSpellUnlocked;
 
 private:

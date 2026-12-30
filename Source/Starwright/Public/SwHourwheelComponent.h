@@ -30,7 +30,7 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "Starwright") ESwTimeMode Mode = ESwTimeMode::Stillness;
 private:
 	void TickDial(float Dt);
-	sw::TRewindBuffer<128> Buffer{4.0};
+	sw::TRewindBuffer<128> Buffer; // four seconds
 	sw::FRewindPlayback Playback;
 	double Clock = 0.0; // own clock, so hit-stop and rewinds leave no gaps in the history
 	float DialShow = 0.f, DialAngle = 0.f;
